@@ -54,12 +54,14 @@ class MonthlyTrendTests(unittest.TestCase):
         monthly = m.summarize_monthly(self.accidents, m.coverage_table(self.metadata, years), years)
         df, year_columns, y_label = m.chart_data(monthly, m.MODE_DAILY)
         self.assertEqual(y_label, "每涵蓋日平均事故件數（件／日）")
-        self.assertEqual(year_columns, ["2024", "2025"])                 # 一個年度一條線
-        self.assertEqual(df.columns.tolist(), ["月份", "2024", "2025"])
+        self.assertEqual(year_columns, ["2024年（件／日）", "2025年（件／日）"])   # 一個年度一條線，欄名帶單位
+        self.assertEqual(df.columns.tolist(), ["月份", "2024年（件／日）", "2025年（件／日）"])
         self.assertEqual(df["月份"].tolist()[:3], ["01月", "02月", "03月"])
-        self.assertEqual(df.loc[df["月份"] == "01月", "2025"].iloc[0], 0)   # covered, zero accidents
-        self.assertTrue(pd.isna(df.loc[df["月份"] == "04月", "2025"].iloc[0]))  # not covered → gap
-        self.assertEqual(len(m.year_colors(year_columns)), 2)
+        self.assertEqual(df.loc[df["月份"] == "01月", "2025年（件／日）"].iloc[0], 0)   # covered, zero accidents
+        self.assertTrue(pd.isna(df.loc[df["月份"] == "04月", "2025年（件／日）"].iloc[0]))  # not covered → gap
+        self.assertEqual(m.year_colors(year_columns), [m.YEAR_COLORS[2024], m.YEAR_COLORS[2025]])
+        _, total_columns, _ = m.chart_data(monthly, m.MODE_TOTAL)
+        self.assertEqual(total_columns, ["2024年（件）", "2025年（件）"])   # 切換模式時單位跟著換
 
     def test_without_coverage_does_not_invent_zero_months(self):
         monthly = m.summarize_monthly(self.accidents, m.coverage_table({}, [2024]), [2024])

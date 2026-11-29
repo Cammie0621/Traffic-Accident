@@ -122,11 +122,12 @@ YEAR_COLORS = {
 def chart_data(monthly: pd.DataFrame, mode: str) -> tuple[pd.DataFrame, list[str], str]:
     """整理成上課教的寬表：一列一個月份，每個年度一欄，一欄畫成一條線。
 
-    df 長這樣：
-        月份   2024  2025
-        01月   120   130
+    df 長這樣（總件數模式）：
+        月份   2024年（件）  2025年（件）
+        01月   120          130
         ...
-    之後用 st.line_chart(df, y=["2024", "2025"], x="月份", color=colors) 畫圖。
+    之後用 st.line_chart(df, y=["2024年（件）", "2025年（件）"], x="月份", color=colors) 畫圖。
+    年度欄名帶單位，滑鼠提示的 color 就會同時顯示年度與單位（如「2024年（件）」）。
     月份用「01月」字串，讓 X 軸固定 1–12 月順序。
     缺資料月份保留空值，折線在該處中斷，不會補成 0。
     """
@@ -135,7 +136,7 @@ def chart_data(monthly: pd.DataFrame, mode: str) -> tuple[pd.DataFrame, list[str
     y_label = f"事故件數（{unit}）" if mode == MODE_TOTAL else f"每涵蓋日平均事故件數（{unit}）"
     values = monthly[value_col].astype(float).round(0 if mode == MODE_TOTAL else 2)
     df = (
-        pd.DataFrame({"月份": monthly["month"].astype(int), "年度": monthly["year"].astype(int).astype(str), "值": values})
+        pd.DataFrame({"月份": monthly["month"].astype(int), "年度": monthly["year"].map(lambda y: year_column(y, mode)), "值": values})
         .pivot(index="月份", columns="年度", values="值")
         .reset_index()
     )
@@ -145,9 +146,14 @@ def chart_data(monthly: pd.DataFrame, mode: str) -> tuple[pd.DataFrame, list[str
     return df, year_columns, y_label
 
 
+def year_column(year: int, mode: str) -> str:
+    """年度欄名，例如「2024年（件）」或「2024年（件／日）」。"""
+    return f"{int(year)}年（{UNITS[mode]}）"
+
+
 def year_colors(year_columns: list[str]) -> list[str] | None:
     """依年度取顏色；有未定義顏色的年度時交給 Streamlit 預設配色。"""
-    colors = [YEAR_COLORS.get(int(y)) for y in year_columns]
+    colors = [YEAR_COLORS.get(int(y[:4])) for y in year_columns]
     return colors if all(colors) else None
 
 
@@ -228,8 +234,8 @@ def render(
     colors = year_colors(year_columns)
     st.line_chart(df, y=year_columns, x="月份", color=colors, x_label="月份", y_label=y_label, height=380)
     st.caption(
-        f"滑鼠移到折線上可看月份與數值：選多個年度時，提示中的 value 是數值（單位：{UNITS[mode]}）、"
-        "color 是年度（Streamlit 內建名稱）。各月涵蓋日數見下方「月別數據表」。"
+        "滑鼠移到折線上可看月份、年度與數值：提示中的 color 是年度與單位，value 是數值"
+        "（value、color 為 Streamlit 內建名稱）。各月涵蓋日數見下方「月別數據表」。"
     )
 
     notes = coverage_notes(monthly, has_coverage)
