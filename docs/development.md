@@ -34,3 +34,11 @@ load_data() 保持原本回傳 `(accidents, participants, is_sample)`；完整�
 年度、縣市、事故類別與車種會在同一次使用中保留；年齡組距、排除待覆核值及城市排序也會在切頁返回後還原，無資料而暫時隱藏排序元件時同樣保留。側邊欄「重設共用篩選」只將年度、縣市與事故類別恢復全選，不清除各頁的局部設定。
 
 新增有固定選項的局部控制項時，可使用 `utils/widget_state.py` 的 `restore_widget_state(key, default)` 在建立元件前還原狀態，並設定 `on_change=save_widget_state, args=(key,)` 保存最新選擇。各模組仍須使用獨立的 `key_prefix`。此機制使用 `st.session_state`，保存範圍為同一工作階段，不提供重開瀏覽器後的永久記憶。
+
+## 4. D 的星期時段熱力圖
+
+`pages/2_time.py` 呼叫 `components.time_patterns.render(accidents, participants, *, key_prefix="time", vehicle_options=None, filter_info=None)`。前兩個參數為已套用全站條件的表；`vehicle_options` 傳全資料車種類別，避免共用篩選結果為空時遺失選項；`filter_info` 傳共用年度與事故類別，供來源月份檢查。省略時由傳入資料推得。
+
+模組由當事者車種取得事故 ID 聯集，再回事故表去重。`summarize_heatmap()` 接收事故表，回傳 168 格彙整與總件數、有效日期時間件數、排除件數。需有 `weekday`、`hour`、`date_valid`、`time_valid`；若存在 `datetime_valid`，也須為真。缺欄位只顯示提示，不替舊模擬資料捏造日期時間。欄位意義沿用資料字典。
+
+車種使用 `time_vehicles` 與 `saved_time_vehicles` 保留同工作階段的選擇；空選代表零事故，重設共用條件不重設車種。模組不讀原始資料、不改寫傳入表。操作、涵蓋期間解讀與驗證見 [D 熱力圖說明](d_report.md)。本階段只完成熱力圖；小時折線圖、平日／週末切換仍待後續實作。
