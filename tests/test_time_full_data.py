@@ -10,7 +10,7 @@ from streamlit.testing.v1 import AppTest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from components.time_patterns import coverage_gaps, select_vehicle_accidents, summarize_heatmap
+from components.time_patterns import DAY_GROUPS, coverage_gaps, select_vehicle_accidents, summarize_heatmap, summarize_time_patterns
 from utils.data_loader import load_data
 
 DATA_DIR = ROOT / "data/processed"
@@ -66,6 +66,22 @@ class FullDataTimeTests(unittest.TestCase):
                     self.assertEqual(counts["valid_time_cases"], expected)
                     self.assertEqual(int(summary["cases"].sum()), expected)
 
+    def test_day_group_hourly_totals_match_independent_datetimes(self):
+        dates = pd.to_datetime(self.accidents["datetime"], errors="coerce")
+        totals = {}
+        for group, days in DAY_GROUPS.items():
+            with self.subTest(group=group):
+                selected = dates.loc[dates.dt.dayofweek.isin(days)]
+                expected = selected.dt.hour.value_counts().reindex(range(24), fill_value=0)
+                heatmap, hourly, counts = summarize_time_patterns(self.accidents, group)
+                self.assertEqual(hourly["cases"].tolist(), expected.tolist())
+                self.assertEqual(int(heatmap["cases"].sum()), len(selected))
+                self.assertEqual(counts["valid_time_cases"], len(selected))
+                self.assertEqual(counts["total_cases"], counts["valid_time_cases"] + counts["other_day_cases"] + counts["excluded_time_cases"])
+                totals[group] = len(selected)
+        self.assertEqual(totals["全部"], totals["平日"] + totals["週末"])
+        print("Full-data day groups: " + json.dumps(totals))
+
     def test_vehicle_union_does_not_double_count_full_cases(self):
         sets = {
             vehicle: set(self.participants.loc[self.participants["vehicle_type"].eq(vehicle), "accident_id"])
@@ -87,12 +103,36 @@ class FullDataTimeTests(unittest.TestCase):
         self.assertEqual(list(app.exception), [])
         self.assertFalse(any("開發小樣本" in caption.value for caption in app.caption))
         self.assertEqual(app.metric[0].value, "1,309,477 件")
-        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 1)
+        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 2)
         table = app.dataframe[0].value
         valid_count = int((self.accidents["date_valid"] & self.accidents["time_valid"] & self.accidents["datetime_valid"]).sum())
         self.assertEqual(table.shape, (7, 24))
         self.assertEqual(int(table.to_numpy().sum()), valid_count)
         self.assertEqual(app.metric[1].value, f"{valid_count:,} 件")
+        self.assertEqual(int(app.dataframe[1].value["事故件數（件）"].sum()), valid_count)
+
+        # 用完整資料直接操作車種控制，核對單選、聯集、空選與跨頁還原。
+        for vehicles in [["小客車"], ["機車", "小客車"], []]:
+            with self.subTest(vehicles=vehicles):
+                ids = self.participants.loc[self.participants["vehicle_type"].isin(vehicles), "accident_id"].unique()
+                expected = self.accidents.loc[self.accidents["accident_id"].isin(ids)]
+                expected_valid = int((expected["date_valid"] & expected["time_valid"] & expected["datetime_valid"]).sum())
+                app.multiselect(key="time_vehicles").set_value(vehicles).run()
+                self.assertEqual(list(app.exception), [])
+                self.assertEqual(app.metric[0].value, f"{len(expected):,} 件")
+                self.assertEqual(app.metric[1].value, f"{expected_valid:,} 件")
+                if expected_valid:
+                    self.assertEqual(int(app.dataframe[0].value.to_numpy().sum()), expected_valid)
+                else:
+                    self.assertEqual(len(app.get("arrow_vega_lite_chart")), 0)
+                    self.assertTrue(any("尚未選擇車種" in item.value for item in app.info))
+        app.switch_page("pages/1_overview.py").run()
+        app.switch_page("pages/2_time.py").run()
+        self.assertEqual(list(app.exception), [])
+        self.assertEqual(app.multiselect(key="time_vehicles").value, [])
+        self.assertEqual(app.metric[0].value, "0 件")
+        app.button[0].click().run()
+        self.assertEqual(app.multiselect(key="time_vehicles").value, [])
 
 
 if __name__ == "__main__":

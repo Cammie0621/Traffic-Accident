@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from components.time_patterns import (
-    WEEKDAYS, build_heatmap_chart, coverage_gaps, select_vehicle_accidents,
-    summarize_heatmap,
+    DAY_GROUPS, WEEKDAYS, build_heatmap_chart, build_hourly_chart, coverage_gaps,
+    select_vehicle_accidents, summarize_heatmap, summarize_time_patterns,
 )
 
 
@@ -112,6 +112,21 @@ class HeatmapTests(unittest.TestCase):
         self.assertEqual(len(summary), 168)
         self.assertEqual(int(summary["cases"].sum()), 0)
 
+    def test_vehicle_filter_respects_accident_scope_and_keeps_inputs_unchanged(self):
+        accidents, participants = fixtures()
+        accidents = accidents.iloc[:2].copy()
+        participants.loc[len(participants)] = ["outside", "小客車", 45]
+        # 車種涉入不因非人紀錄或無效年齡被排除。
+        participants["is_person"] = False
+        participants["age"] = pd.NA
+        original_accidents = accidents.copy(deep=True)
+        original_participants = participants.copy(deep=True)
+        result = select_vehicle_accidents(accidents, participants, ["機車", "小客車"])
+        self.assertEqual(result["accident_id"].tolist(), ["A", "B"])
+        result.loc[:, "weekday"] = 6
+        pd.testing.assert_frame_equal(accidents, original_accidents)
+        pd.testing.assert_frame_equal(participants, original_participants)
+
     def test_missing_coverage_is_distinct_from_zero_accidents(self):
         self.assertIsNone(coverage_gaps({}, [2025], ["A2"]))
         coverage = [{"year": 2025, "month": month,
@@ -140,6 +155,55 @@ class HeatmapTests(unittest.TestCase):
                          ["weekday_label", "hour_label", "cases"])
 
 
+class HourlyTrendTests(unittest.TestCase):
+    def test_day_groups_share_totals_and_keep_hour_order(self):
+        accidents, _ = fixtures()
+        original = accidents.copy(deep=True)
+        for group, rows, expected in [("全部", 168, 3), ("平日", 120, 2), ("週末", 48, 1)]:
+            with self.subTest(group=group):
+                heatmap, hourly, counts = summarize_time_patterns(accidents, group)
+                self.assertEqual(len(heatmap), rows)
+                self.assertEqual(hourly["hour"].tolist(), list(range(24)))
+                self.assertEqual(int(heatmap["cases"].sum()), expected)
+                self.assertEqual(int(hourly["cases"].sum()), expected)
+                self.assertEqual(counts["valid_time_cases"], expected)
+                self.assertEqual(counts["excluded_time_cases"], 2)
+                self.assertEqual(counts["other_day_cases"], 3 - expected)
+                self.assertEqual(counts["total_cases"], expected + counts["other_day_cases"] + counts["excluded_time_cases"])
+        pd.testing.assert_frame_equal(accidents, original)
+
+    def test_empty_group_and_midnight_last_hour(self):
+        accidents, _ = fixtures()
+        _, hourly, _ = summarize_time_patterns(accidents)
+        self.assertEqual(hourly.set_index("hour")["cases"].loc[0], 2)
+        self.assertEqual(hourly.set_index("hour")["cases"].loc[23], 1)
+        self.assertEqual(hourly.set_index("hour")["cases"].loc[12], 0)
+        for cases in [accidents.iloc[[2]], accidents.iloc[:0]]:
+            heatmap, hourly, counts = summarize_time_patterns(cases, "平日")
+            self.assertEqual(counts["valid_time_cases"], 0)
+            self.assertEqual(len(hourly), 24)
+            self.assertEqual(int(hourly["cases"].sum()), 0)
+            self.assertEqual(int(heatmap["cases"].sum()), 0)
+
+    def test_hourly_chart_axes_units_and_tooltips(self):
+        accidents, _ = fixtures()
+        _, hourly, _ = summarize_time_patterns(accidents)
+        spec = build_hourly_chart(hourly).to_dict()
+        self.assertEqual(spec["mark"]["type"], "line")
+        self.assertTrue(spec["mark"]["point"])
+        self.assertEqual(spec["encoding"]["x"]["field"], "hour")
+        self.assertEqual(spec["encoding"]["x"]["scale"]["domain"], [0, 23])
+        self.assertEqual(spec["encoding"]["x"]["axis"]["values"], list(range(24)))
+        self.assertEqual(spec["encoding"]["y"]["title"], "事故件數（件）")
+        self.assertTrue(spec["encoding"]["y"]["scale"]["zero"])
+        self.assertEqual([item["field"] for item in spec["encoding"]["tooltip"]], ["hour_label", "cases"])
+
+    def test_unknown_day_group_is_rejected(self):
+        accidents, _ = fixtures()
+        with self.assertRaisesRegex(ValueError, "日期類型"):
+            summarize_time_patterns(accidents, "假日")
+
+
 class TimePageTests(unittest.TestCase):
     def setUp(self):
         self.accidents, self.participants = fixtures()
@@ -155,7 +219,7 @@ class TimePageTests(unittest.TestCase):
 
     def test_heatmap_table_and_valid_accident_metric_agree(self):
         app = self.open_page()
-        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 1)
+        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 2)
         table = app.dataframe[0].value
         self.assertEqual(table.shape, (7, 24))
         self.assertEqual(table.index.tolist(), WEEKDAYS)
@@ -175,6 +239,52 @@ class TimePageTests(unittest.TestCase):
         self.assertEqual(len(app.dataframe), 0)
         self.assertTrue(any("沒有日期與時間皆有效" in item.value for item in app.info))
 
+    def test_day_group_updates_both_charts_and_vehicle_counts(self):
+        app = self.open_page()
+        for group, weekdays, expected, other in [("平日", WEEKDAYS[:5], 2, 1), ("週末", WEEKDAYS[5:], 1, 2)]:
+            with self.subTest(group=group):
+                app.radio(key="time_day_group").set_value(group).run()
+                self.assertEqual([m.value for m in app.metric], ["5 件", f"{expected} 件", "2 件"])
+                self.assertEqual(len(app.get("arrow_vega_lite_chart")), 2)
+                self.assertEqual(app.dataframe[0].value.index.tolist(), weekdays)
+                self.assertEqual(int(app.dataframe[0].value.to_numpy().sum()), expected)
+                hourly = app.dataframe[1].value
+                self.assertEqual(len(hourly), 24)
+                self.assertEqual(int(hourly["事故件數（件）"].sum()), expected)
+                self.assertTrue(any(f"其他日期類型的有效事故：{other} 件" in c.value for c in app.caption))
+        app.multiselect(key="time_vehicles").set_value(["小客車"]).run()
+        self.assertEqual(app.metric[1].value, "0 件")
+        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 0)
+        app.radio(key="time_day_group").set_value("平日").run()
+        self.assertEqual(app.metric[1].value, "2 件")
+        self.assertEqual(list(app.exception), [])
+
+    def test_day_group_survives_empty_results_roundtrip_and_reset(self):
+        app = self.open_page()
+        app.radio(key="time_day_group").set_value("週末").run()
+        app.multiselect(key="sb_years").set_value([]).run()
+        app.switch_page("pages/1_overview.py").run()
+        app.switch_page("pages/2_time.py").run()
+        self.assertEqual(app.radio(key="time_day_group").value, "週末")
+        app.button[0].click().run()
+        self.assertEqual(app.radio(key="time_day_group").value, "週末")
+        self.assertEqual(app.metric[1].value, "1 件")
+        app.multiselect(key="time_vehicles").set_value([]).run()
+        app.radio(key="time_day_group").set_value("平日").run()
+        app.multiselect(key="time_vehicles").set_value(["小客車", "機車"]).run()
+        self.assertEqual(app.radio(key="time_day_group").value, "平日")
+        self.assertEqual(app.metric[1].value, "2 件")
+        self.assertEqual(list(app.exception), [])
+
+    def test_no_selected_day_group_accidents_shows_message(self):
+        self.accidents.loc[self.accidents["weekday"].eq(6), "weekday"] = 2
+        app = self.open_page()
+        app.radio(key="time_day_group").set_value("週末").run()
+        self.assertEqual([m.value for m in app.metric], ["5 件", "0 件", "2 件"])
+        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 0)
+        self.assertTrue(any("週末" in item.value for item in app.info))
+        self.assertEqual(list(app.exception), [])
+
     def test_global_and_vehicle_filters_and_empty_selection(self):
         app = self.open_page()
         self.assertEqual([m.value for m in app.metric], ["5 件", "3 件", "2 件"])
@@ -190,6 +300,51 @@ class TimePageTests(unittest.TestCase):
         app.multiselect(key="time_vehicles").set_value([]).run()
         self.assertEqual([m.value for m in app.metric], ["0 件", "0 件", "0 件"])
         self.assertTrue(any("沒有符合的事故" in item.value for item in app.info))
+        self.assertTrue(any("尚未選擇車種" in item.value for item in app.info))
+        self.assertEqual(len(app.get("arrow_vega_lite_chart")), 0)
+        self.assertEqual(list(app.exception), [])
+
+    def test_all_vehicle_selection_includes_new_data_categories(self):
+        app = self.open_page()
+        self.participants.loc[len(self.participants)] = ["B", "大客車", 45]
+        app.run()
+        self.assertEqual(set(app.multiselect(key="time_vehicles").value), {"小客車", "機車", "大客車"})
+        self.assertEqual(app.metric[0].value, "5 件")
+        self.participants.loc[self.participants["vehicle_type"].eq("機車"), "vehicle_type"] = "行人"
+        app.run()
+        self.assertEqual(set(app.multiselect(key="time_vehicles").value), {"小客車", "行人", "大客車"})
+        self.assertEqual(app.metric[0].value, "5 件")
+        self.assertEqual(list(app.exception), [])
+
+    def test_partial_vehicle_selection_does_not_expand_with_new_categories(self):
+        app = self.open_page()
+        app.multiselect(key="time_vehicles").set_value(["小客車"]).run()
+        self.participants.loc[len(self.participants)] = ["C", "大客車", 45]
+        app.run()
+        self.assertEqual(app.multiselect(key="time_vehicles").value, ["小客車"])
+        self.assertEqual(app.metric[0].value, "2 件")
+        # 資料暫時縮減到只有已選類別，也不能把原本局部選擇當成全選。
+        self.participants.loc[:, "vehicle_type"] = "小客車"
+        app.run()
+        self.participants.loc[len(self.participants)] = ["A", "大客車", 45]
+        app.run()
+        self.assertEqual(app.multiselect(key="time_vehicles").value, ["小客車"])
+        self.assertEqual(app.metric[0].value, "5 件")
+        self.participants.loc[self.participants["vehicle_type"].eq("小客車"), "vehicle_type"] = "大貨車"
+        app.run()
+        self.assertEqual(app.multiselect(key="time_vehicles").value, [])
+        self.assertEqual(app.metric[0].value, "0 件")
+        self.assertEqual(list(app.exception), [])
+
+    def test_empty_vehicle_selection_survives_data_update_and_reset(self):
+        app = self.open_page()
+        app.multiselect(key="time_vehicles").set_value([]).run()
+        self.participants.loc[len(self.participants)] = ["B", "大客車", 45]
+        app.run()
+        app.button[0].click().run()
+        self.assertEqual(app.multiselect(key="time_vehicles").value, [])
+        self.assertEqual(app.metric[0].value, "0 件")
+        self.assertTrue(any("尚未選擇車種" in item.value for item in app.info))
         self.assertEqual(list(app.exception), [])
 
     def test_vehicle_state_survives_roundtrip_empty_results_and_reset(self):
