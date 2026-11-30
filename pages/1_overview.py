@@ -1,5 +1,5 @@
 import streamlit as st
-from components import city_comparison
+from components import city_comparison, monthly_trend
 from utils.data_loader import load_data
 from utils.filters import render_sidebar_filters
 
@@ -18,6 +18,13 @@ st.write(
     f"縣市 {len(info['cities'])} 個｜類別 {info['types']}"
 )
 
+metadata = accidents.attrs.get("metadata", {})
+
+st.divider()
+
+# C 的模組：總覽指標卡
+monthly_trend.render_cards(filtered_acc, types=info["types"])
+
 st.divider()
 
 # B 的模組：六都事故件數長條圖
@@ -29,4 +36,11 @@ city_comparison.render(
 )
 
 st.divider()
-st.info("此處預留給 C：總覽指標卡與月別折線圖。")
+# C 的模組：月別折線圖（每日平均分母使用涵蓋日曆）
+monthly_trend.render(
+    filtered_acc,
+    filtered_part,
+    key_prefix="overview_monthly",
+    years=info["years"],
+    metadata=metadata,
+)
