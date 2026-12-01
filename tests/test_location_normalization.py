@@ -267,6 +267,26 @@ class LocationNormalizationTests(unittest.TestCase):
         pd.testing.assert_frame_equal(original, first[original.columns])
         pd.testing.assert_frame_equal(first, normalize_locations(first))
 
+    def test_unverified_registry_entry_is_rejected(self):
+        entry = {
+            'id': 'unverified-junction',
+            'city': '臺北市',
+            'district': '大安區',
+            'roads': ['忠孝東路4段', '敦化南路1段'],
+            'source_url': 'https://example.org/junction',
+            'verified': False,
+        }
+        data = pd.DataFrame([record(A + ' / ' + B)])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'registry.json'
+            path.write_text(
+                json.dumps({'intersections': [entry]}), encoding='utf-8'
+            )
+            with self.assertRaisesRegex(
+                ValueError, 'needs verification evidence'
+            ):
+                normalize_locations(data, path)
+
     def test_no_missing_registry_silently_enables_merging(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'registry.json'
@@ -466,6 +486,23 @@ class EnrichmentOutputTests(unittest.TestCase):
         after = {path: path.read_bytes() for path in self.data.iterdir()}
         self.assertEqual(before, after)
         self.assertFalse(target.exists())
+
+    def test_shared_full_and_sample_output_is_rejected_before_writes(self):
+        sample = self.cases.iloc[:1]
+        sample.to_parquet(self.samples / 'accidents.parquet', index=False)
+        sample[['accident_id']].to_parquet(
+            self.samples / 'participants.parquet', index=False
+        )
+        self.args.output_sample_dir = self.data
+
+        paths = [*self.data.iterdir(), *self.samples.iterdir()]
+        before = {path: path.read_bytes() for path in paths}
+
+        with self.assertRaisesRegex(ValueError, 'must be separate'):
+            run(self.args)
+
+        after = {path: path.read_bytes() for path in paths}
+        self.assertEqual(before, after)
 
     def test_compatible_sample_preserves_its_order(self):
         original_sample = self.cases.iloc[::-1]

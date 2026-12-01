@@ -208,6 +208,12 @@ def run(args):
     output_participants = sample_output / 'participants.parquet'
     copy_sample_participants = False
     if sample_path.exists():
+        full_dirs = {data.resolve(), output.resolve()}
+        sample_dirs = {samples.resolve(), sample_output.resolve()}
+        if full_dirs & sample_dirs:
+            raise ValueError(
+                'Full-data and sample directories must be separate'
+            )
         copy_sample_participants = (
             sample_participants.resolve() != output_participants.resolve()
         )

@@ -127,20 +127,31 @@ def _registry(path, mtime):
     data = json.loads(raw)
     lookup = {}
     for entry in data['intersections']:
-        assert (
-            entry.get('verified') is True
-            and entry.get('source_url', '').startswith('https://')
-        ), 'Registry entry needs verification evidence'
+        source_url = entry.get('source_url')
+        if (
+            entry.get('verified') is not True
+            or not isinstance(source_url, str)
+            or not source_url.startswith('https://')
+        ):
+            raise ValueError('Registry entry needs verification evidence')
         roads = tuple(sorted(entry['roads']))
-        assert len(roads) == 2 and roads[0] != roads[1]
-        assert entry['city'] in CITIES and entry['district'].endswith('區')
-        for road in roads:
-            parsed = _road(entry['city'] + entry['district'] + road)
-            assert parsed and parsed[2] == road, (
-                'Registry roads must use canonical full section/lane names'
+        if len(roads) != 2 or roads[0] == roads[1]:
+            raise ValueError('Registry entry needs two distinct roads')
+
+        city, district = entry['city'], entry['district']
+        if city not in CITIES or not district.endswith('區'):
+            raise ValueError(
+                'Registry entry needs a supported city and district'
             )
-        key = (entry['city'], entry['district'], roads)
-        assert key not in lookup, 'Duplicate verified intersection'
+        for road in roads:
+            parsed = _road(city + district + road)
+            if parsed is None or parsed[2] != road:
+                raise ValueError(
+                    'Registry roads must use canonical full section/lane names'
+                )
+        key = (city, district, roads)
+        if key in lookup:
+            raise ValueError('Duplicate verified intersection')
         lookup[key] = entry
     return lookup, hashlib.sha256(raw).hexdigest()
 

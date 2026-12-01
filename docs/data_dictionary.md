@@ -56,7 +56,7 @@
 
 ## E 熱點表格的地點分組規則
 
-v2 完整資料與新版開發樣本已加入進階正規化欄位。E 以 `city`＋`hotspot_key` 分組，顯示 `hotspot_label`、`hotspot_kind`，依 `accident_id` 每案計一次事故及傷亡；使用方式、規則代碼和真實範例見[進階正規化交接](e_location_normalization.md)。舊 `city`＋`location` 口徑仍可作為原始文字對照，不能稱為已完成進階分組。
+v2 完整資料與新版開發樣本已加入進階正規化欄位。E 以 `city`＋`hotspot_key` 分組，顯示 `hotspot_label` 與 `hotspot_kind`。輸入包含 `position_type_raw` 時，摘要會回傳 `position_type`，可顯示為「警方位置大類」。事故及傷亡依 `accident_id` 每案計一次。使用方式、規則代碼和真實範例見[進階正規化交接](e_location_normalization.md)。舊 `city`＋`location` 口徑仍可作為原始文字對照，不能稱為已完成進階分組。
 
 規則為「先保留地點類型，再合併能確認是同一處的寫法」。警方分類為交叉路口、兩側完整道路均有相同縣市和行政區，且道路組合在有來源依據的核對清單內，才合併反序路口。段、巷、弄保留；未核對、缺行政區或無法明確解析者保留原文字順序，不因含斜線而推定為路口。
 
