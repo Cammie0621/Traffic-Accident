@@ -13,7 +13,7 @@ python -m streamlit run app.py
 
 ## 2. A 部分資料交接
 
-本版已完成 2021–2025 五年六都資料清理與 A 的年齡圖整合。使用 Python 3.11；組員可從 [五年資料 Release](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v1) 下載完整資料，將包內整個 data/processed 放入專案即可開發。
+本版已完成 2021–2025 五年六都資料清理與 A 的年齡圖整合。使用 Python 3.11；組員可從 [五年資料 Release](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2) 下載完整資料，將包內整個 data/processed 放入專案即可開發。
 
 若需重建，將 110–114 年五份年度 ZIP 放在 data/raw，執行 `python scripts/preprocess.py --years 2021 2022 2023 2024 2025`；省略 --years 也預設五年。原始檔不需解壓、不改寫，每個完整來源檔清理後先壓縮記憶體中的字串型別，再整合五年，以控制大型資料的記憶體需求。指定單年時，建議另指定 --output-dir 與 --sample-dir 保留正式五年輸出。
 
@@ -38,10 +38,10 @@ load_data() 保持原本回傳 `(accidents, participants, is_sample)`；完整�
 
 ## 4. E 地點文字表格與地圖的交接
 
-已確認的欄位用途、分組範例與限制見[資料字典：E 熱點表格的地點分組規則](data_dictionary.md#e-熱點表格的地點分組規則)，各模組以該節為共用口徑。
+A 已提供進階正規化欄位、可重跑補欄程式與彙整函式；E 的畫面仍由 E 實作。請同步更新本分支程式和 [v2 完整資料](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)，僅 pull 程式不會更新本機被 Git 忽略的完整資料。
 
-E 先在事故表套用年度、城市、A1／A2 與適用的局部時段條件，再以 city＋location 分組；反序路口、路段與門牌分開。有地點文字但無法在地圖定位的事故仍納入文字排行，缺地點及 Top N 榜外案件則另交代涵蓋數，不刪除來源案件。事故 ID 須先確認唯一，死傷在每案一列的事故表各計一次。
+E 先套用非座標篩選，再以 `city`＋`hotspot_key` 分組；可直接呼叫 `utils.location_normalization.summarize_hotspots(filtered_accidents, top_n=20)`，取得排行及涵蓋件數。顯示 `hotspot_label` 與 `hotspot_kind`，保留原地點和規則供回查，不要再把字串自行排序合併。
 
-畫面標示為「依地點文字彙整的事故排行」，列出事故總件數、有／缺地點件數、Top N 顯示件數，以及地圖實際繪入件數的不同口徑。表格分組不改寫事故 ID、清理欄位或原始紀錄；可直接沿用既有完整資料及開發樣本。
+規則、欄位、真實對照與限制見[進階正規化交接](e_location_normalization.md)及[資料字典](data_dictionary.md#e-熱點表格的地點分組規則)。確認路口才合併反序；同路重複標示路口未指明，路段門牌、方向、匝道等差異保留。清單目前僅核對 1 處實際路口，其他不明項目保守保留並標待覆核。
 
-本次交接記錄的是 E 表格應採用的規則，表格功能仍由 E 實作。coordinate_valid 目前仍為粗範圍旗標，後續座標品質補強另行處理；新增標記或座標排除不得連帶刪除其他適用分析所需的事故。
+文字表格涵蓋有地點但無法在地圖定位的事故，另列缺地點、Top N 榜外及地圖繪入件數。每案傷亡只加總一次，原始紀錄保留。`coordinate_valid` 目前仍為粗範圍旗標，新增地圖排除不得連帶刪除其他適用分析的事故。

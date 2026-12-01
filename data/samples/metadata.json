@@ -1,5 +1,5 @@
 {
-  "pipeline_version": "annual-a-v4",
+  "pipeline_version": "annual-a-v5",
   "generated_at_utc": "2026-11-26T06:21:13.761254+00:00",
   "is_sample": true,
   "years": [
@@ -1569,5 +1569,28 @@
   "age_rule": "identified person, integer 0..120; raw retained; zero and age>=100 flagged for review; unidentified hit-and-run excluded from age analysis",
   "sample_method": "deterministic hash-order 30 cases per year/city/type; all linked party rows retained",
   "parent_accident_count": 1309477,
-  "scope_note": "Development sample only; source coverage calendar describes the full source, not sample completeness"
+  "scope_note": "Development sample only; source coverage calendar describes the full source, not sample completeness",
+  "location_normalization": {
+    "version": "hotspot-v1",
+    "registry_sha256": "62985d3ad9e8f354c5cb38309debc1abe23ef8044c7c58c3c1481d4a31887497",
+    "verified_intersections": 1,
+    "policy": "police position type; exact district-qualified roads; curated physical intersection evidence; conservative fallback"
+  },
+  "location_normalization_summary": {
+    "cases": 1800,
+    "groups": 1776,
+    "missing_location_cases": 0,
+    "review_cases": 992,
+    "position_type_conflicts": 0,
+    "rules": {
+      "text_fallback": 806,
+      "unverified_intersection": 501,
+      "unparsed_intersection": 264,
+      "same_road_unspecified": 154,
+      "highway_mileage": 50,
+      "same_road_display": 15,
+      "exact_road": 10,
+      "verified_intersection": 0
+    }
+  }
 }

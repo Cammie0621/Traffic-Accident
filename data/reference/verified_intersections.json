@@ -1,0 +1,17 @@
+{
+  "version": "2026-12-01",
+  "policy": "Only exact full-road pairs with same city/district and police intersection classification may use this independently checked physical-intersection registry. Road-name existence alone is insufficient.",
+  "intersections": [
+    {
+      "id": "taipei-daan-zhongxiao4-dunhua1",
+      "city": "臺北市",
+      "district": "大安區",
+      "roads": ["忠孝東路4段", "敦化南路1段"],
+      "verified": true,
+      "source_url": "https://www.nfa.gov.tw/pro/index.php?article_id=17739&code=list&flag=detail&ids=114",
+      "corroborating_url": "https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E",
+      "evidence": "消防署公開事故紀錄明示臺北市大安區忠孝東路4段與敦化南路1段交叉路口；臺北市交通警察大隊亦列有忠孝東路與敦化南路口。",
+      "checked_on": "2026-12-01"
+    }
+  ]
+}
