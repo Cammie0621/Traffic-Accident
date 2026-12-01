@@ -13,12 +13,14 @@ from utils.location_normalization import summarize_hotspots
 # 尚未因地圖座標條件而排除案件，而且每個 accident_id 只有一列。
 table, scope = summarize_hotspots(filtered_accidents, top_n=20)
 # table: city, hotspot_key, hotspot_label, hotspot_kind,
-#        accidents, deaths, injuries
+#        accidents, deaths, injuries, position_type（如輸入含警方大類）
 # scope: total_cases, located_text_cases, missing_location_cases,
 #        shown_cases, outside_top_n_cases
 ```
 
 函式遇到重複案件 ID 會停止，避免傷亡被重複加總。排序依事故數、死亡數、受傷數降冪，再以縣市、顯示文字和鍵固定順序。缺地點不進排行；榜外及缺地點案件仍計入總數。有地點但無有效座標者照常納入表格。
+
+輸入包含 `position_type_raw` 時，摘要會提供 `position_type`。E 表格可顯示為「警方位置大類」，用來區分同縣市、同地點文字和同熱點類型的不同分組。同一分組含多種警方大類時顯示「多種分類」。
 
 ## 分組規則
 
@@ -29,7 +31,7 @@ table, scope = summarize_hotspots(filtered_accidents, top_n=20)
 | 兩側完整且同一路名 | 顯示一次；警方分類為路口時標「路口未指明」，與已確認路口分開。同一完整道路的路段文字可與重複寫法共用鍵，保留警方大類。 | `same_road_unspecified`／`same_road_display`／`exact_road` |
 | 兩側相同但未附完整行政區的路名 | 只精簡顯示，保留原文字作鍵，不推補行政區；若是路口同樣標「路口未指明」，標待覆核。 | `same_road_unqualified` |
 | 路段、門牌與相對位置 | 可明確辨識的完整道路統一段巷弄數字；其他保留原文字。門牌、前、對面、方向與距離不刪除，故不會合併成整條路。 | `exact_road`／`text_fallback` |
-| 國道、臺線及交流道的單一明確里程 | `68公里900公尺`、`68.9公里`、`68.9K` 統一為 `68.9K`；須有明確國道或臺線編號。保留其餘路線、方向、主線、匝道及出入口文字；不同警方大類仍分開。多里程、超出 0–999 的公尺尾數、無法明確解析者保留原文。 | `highway_mileage`／`text_fallback` |
+| 國道、臺線及交流道的單一明確里程 | `68公里900公尺`、`68.9公里`、`68K+900`、`68.9K` 統一為 `68.9K`；須有明確國道或臺線編號。保留其餘路線、方向、主線、匝道及出入口文字；不同警方大類仍分開。多里程、超出 0–999 的公尺尾數、無法明確解析者保留原文。 | `highway_mileage`／`text_fallback` |
 | 同案警方位置大類或子類衝突 | 保留事故及順位 1 原值，停用進階合併、標待覆核。 | `position_type_conflict` |
 | 缺少地點文字 | 鍵為空字串，另計缺地點件數，不進 Top N。 | `missing` |
 
@@ -37,22 +39,24 @@ table, scope = summarize_hotspots(filtered_accidents, top_n=20)
 
 ## 證據與目前涵蓋範圍
 
-核對清單位於 `data/reference/verified_intersections.json`。目前只有臺北市大安區「忠孝東路4段／敦化南路1段」1 處，依[消防署案例記載](https://www.nfa.gov.tw/pro/index.php?article_id=17739&code=list&flag=detail&ids=114)及[臺北市交通警察大隊路口記載](https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E)核對實際交會關係；不是把所有有斜線的地點自動視為路口。
+核對清單位於 `data/reference/verified_intersections.json`。已發布的初版 v2 收錄臺北市大安區「忠孝東路4段／敦化南路1段」1 處，依[消防署案例記載](https://www.nfa.gov.tw/pro/index.php?article_id=17739&code=list&flag=detail&ids=114)及[臺北市交通警察大隊路口記載](https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E)核對實際交會關係；不是把所有有斜線的地點自動視為路口。
+
+本 PR 的核對清單另加入臺南永康「中華路／中正南路」及臺北大同「鄭州路／西寧北路」。下列統計使用本 PR 的規則重跑，已發布的初版 v2 仍保留原分組結果。
 
 新增清單項目須有可回查的來源、完整縣市行政區與兩條道路，並逐項核對段巷弄。沒有證據時保持未核對，不能只把 `verified` 改成 true 來擴大合併。metadata 記錄 `hotspot-v1`、清單 SHA256 及已核對路口數；資料包附同版清單。規則或清單改動後須重跑產出，不能直接混用不同版本的鍵。
 
-五年共 1,309,477 案，產生 653,985 組。796,811 案命中待覆核規則；此旗標表示分組仍有歧義，不能直接用來排除事故。其餘案件也不代表地址或經緯度已被逐案驗證。
+五年共 1,309,477 案，產生 653,981 組。796,400 案命中待覆核規則；此旗標表示分組仍有歧義，不能直接用來排除事故。其餘案件也不代表地址或經緯度已被逐案驗證。
 
 | 實際採用規則 | 事故件數 |
 | --- | ---: |
-| 原文字備援 `text_fallback` | 530,665 |
-| 可解析但未核對路口 `unverified_intersection` | 420,873 |
+| 原文字備援 `text_fallback` | 530,677 |
+| 可解析但未核對路口 `unverified_intersection` | 420,443 |
 | 無法完整解析路口 `unparsed_intersection` | 216,317 |
 | 同路名、路口未指明 `same_road_unspecified` | 113,790 |
-| 明確里程 `highway_mileage` | 15,169 |
-| 完整道路 `exact_road` | 6,863 |
+| 明確里程 `highway_mileage` | 15,161 |
+| 完整道路 `exact_road` | 6,859 |
 | 同路名顯示一次 `same_road_display` | 5,532 |
-| 有依據的路口 `verified_intersection` | 268 |
+| 有依據的路口 `verified_intersection` | 698 |
 
 完整資料沒有缺地點或位置分類衝突，程式仍保留兩類處理規則。規則件數表示套用範圍，並非有多少不同地點被合併。
 

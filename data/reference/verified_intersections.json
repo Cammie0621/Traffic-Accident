@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-01",
+  "version": "2026-12-02",
   "policy": "Only exact full-road pairs with same city/district and police intersection classification may use this independently checked physical-intersection registry. Road-name existence alone is insufficient.",
   "intersections": [
     {
@@ -12,6 +12,28 @@
       "corroborating_url": "https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E",
       "evidence": "消防署公開事故紀錄明示臺北市大安區忠孝東路4段與敦化南路1段交叉路口；臺北市交通警察大隊亦列有忠孝東路與敦化南路口。",
       "checked_on": "2026-12-01"
+    },
+    {
+      "id": "tainan-yongkang-zhonghua-zhongzhengnan",
+      "city": "臺南市",
+      "district": "永康區",
+      "roads": ["中華路", "中正南路"],
+      "verified": true,
+      "source_url": "https://data.tainan.gov.tw/Resource/4cabeb5d-f234-4cdc-a724-0f5fac90b1de",
+      "corroborating_url": "https://data.tainan.gov.tw/Resource/1a51af9b-f6e3-43f1-9189-9157cba32356",
+      "evidence": "臺南市交通局的路況攝影機和資訊可變標誌位置資料均列有永康區中正南路與中華路口。",
+      "checked_on": "2026-12-02"
+    },
+    {
+      "id": "taipei-datong-zhengzhou-xiningbei",
+      "city": "臺北市",
+      "district": "大同區",
+      "roads": ["鄭州路", "西寧北路"],
+      "verified": true,
+      "source_url": "https://www.gov.taipei/News_Content.aspx?n=F0DDAF49B89E9413&s=AE2BCA664BFA2670&sms=72544237BBE4C5F6",
+      "corroborating_url": "https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E",
+      "evidence": "臺北市政府公告明示大同區鄭州路與西寧北路的交會路口，交通警察大隊亦列有該路口的科技執法設備。",
+      "checked_on": "2026-12-02"
     }
   ]
 }
