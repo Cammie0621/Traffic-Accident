@@ -38,10 +38,10 @@ load_data() 保持原本回傳 `(accidents, participants, is_sample)`；完整�
 
 ## 4. E 地點文字表格與地圖的交接
 
-A 已提供進階正規化欄位、可重跑補欄程式與彙整函式；E 的畫面仍由 E 實作。請同步更新本分支程式和 [v2 完整資料](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)，僅 pull 程式不會更新本機被 Git 忽略的完整資料。
+A 已提供進階正規化欄位、可重跑補欄程式與彙整函式；E 的畫面仍由 E 實作。請下載[初版 v2 完整資料](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)，再依[重跑與追溯](e_location_normalization.md#重跑與追溯)，使用本分支的程式和 Git 裡的核對清單重跑完整資料。
 
 E 先套用非座標篩選，再以 `city`＋`hotspot_key` 分組；可直接呼叫 `utils.location_normalization.summarize_hotspots(filtered_accidents, top_n=20)`，取得排行及涵蓋件數。顯示 `hotspot_label` 與 `hotspot_kind`，保留原地點和規則供回查，不要再把字串自行排序合併。
 
-規則、欄位、真實對照與限制見[進階正規化交接](e_location_normalization.md)及[資料字典](data_dictionary.md#e-熱點表格的地點分組規則)。確認路口才合併反序；同路重複標示路口未指明，路段門牌、方向、匝道等差異保留。清單目前僅核對 1 處實際路口，其他不明項目保守保留並標待覆核。
+規則、欄位、真實對照與限制見[進階正規化交接](e_location_normalization.md)及[資料字典](data_dictionary.md#e-熱點表格的地點分組規則)。確認路口才合併反序；同路重複標示路口未指明，路段門牌、方向、匝道等差異保留。已發布的初版 v2 清單有 1 處已核對路口，本分支的清單有 3 處。未核對的路口保留原文字順序，並標示待覆核。
 
 文字表格涵蓋有地點但無法在地圖定位的事故，另列缺地點、Top N 榜外及地圖繪入件數。每案傷亡只加總一次，原始紀錄保留。`coordinate_valid` 目前仍為粗範圍旗標，新增地圖排除不得連帶刪除其他適用分析的事故。

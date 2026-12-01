@@ -343,7 +343,7 @@ class SourceRecoveryTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         rows = [
             {
-                '當事者順位': '1',
+                '當事者順位': '01',
                 '發生地點': A + ' / ' + B,
                 '事故位置大類別名稱': '交叉路口',
                 '事故位置子類別名稱': '十字路口',
@@ -355,7 +355,7 @@ class SourceRecoveryTests(unittest.TestCase):
                 '事故位置子類別名稱': '一般路段',
             },
             {
-                '當事者順位': '1',
+                '當事者順位': '1.0',
                 '發生地點': A + ' / ' + B,
                 '事故位置大類別名稱': '路段',
                 '事故位置子類別名稱': '一般路段',
@@ -449,6 +449,23 @@ class EnrichmentOutputTests(unittest.TestCase):
 
         after = {path: path.read_bytes() for path in paths}
         self.assertEqual(before, after)
+
+    def test_missing_sample_participants_fails_before_writing(self):
+        self.cases.to_parquet(
+            self.samples / 'accidents.parquet', index=False
+        )
+        target = self.samples.with_name('rebuilt_samples')
+        self.args.output_sample_dir = target
+        before = {path: path.read_bytes() for path in self.data.iterdir()}
+
+        with self.assertRaisesRegex(
+            FileNotFoundError, 'Missing sample participants file'
+        ):
+            run(self.args)
+
+        after = {path: path.read_bytes() for path in self.data.iterdir()}
+        self.assertEqual(before, after)
+        self.assertFalse(target.exists())
 
     def test_compatible_sample_preserves_its_order(self):
         original_sample = self.cases.iloc[::-1]

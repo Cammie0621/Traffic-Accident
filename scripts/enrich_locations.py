@@ -89,7 +89,10 @@ def recover_position_fields(accidents, participants, metadata, raw_dir):
                 if len(rows) != len(p) or not rows.index.is_unique:
                     raise ValueError('Not all source positions were recovered')
                 first = rows.loc[a.source_record]
-                if not first['當事者順位'].eq('1').all() or not np.array_equal(
+                first_rank = pd.to_numeric(
+                    first['當事者順位'], errors='coerce'
+                )
+                if not first_rank.eq(1).all() or not np.array_equal(
                     first['發生地點'].to_numpy(),
                     a.location_raw.astype(str).to_numpy(),
                 ):
@@ -200,7 +203,18 @@ def run(args):
     sample_path = samples / 'accidents.parquet'
     sample = None
     sample_metadata = {}
+    sample_output = Path(args.output_sample_dir or samples)
+    sample_participants = samples / 'participants.parquet'
+    output_participants = sample_output / 'participants.parquet'
+    copy_sample_participants = False
     if sample_path.exists():
+        copy_sample_participants = (
+            sample_participants.resolve() != output_participants.resolve()
+        )
+        if copy_sample_participants and not sample_participants.is_file():
+            raise FileNotFoundError(
+                f'Missing sample participants file: {sample_participants}'
+            )
         sample_ids = pd.read_parquet(
             sample_path, columns=['accident_id']
         )['accident_id']
@@ -246,17 +260,10 @@ def run(args):
     _json(output / 'metadata.json', metadata)
     _json(output / 'data_quality.json', quality)
     if sample is not None:
-        sample_output = Path(args.output_sample_dir or samples)
         sample_output.mkdir(parents=True, exist_ok=True)
         _table(sample_output / 'accidents.parquet', sample)
-        if (
-            (samples / 'participants.parquet').resolve()
-            != (sample_output / 'participants.parquet').resolve()
-        ):
-            shutil.copy2(
-                samples / 'participants.parquet',
-                sample_output / 'participants.parquet',
-            )
+        if copy_sample_participants:
+            shutil.copy2(sample_participants, output_participants)
         _json(sample_output / 'metadata.json', sample_metadata)
     print(
         json.dumps({

@@ -1572,7 +1572,7 @@
   "scope_note": "Development sample only; source coverage calendar describes the full source, not sample completeness",
   "location_normalization": {
     "version": "hotspot-v1",
-    "registry_sha256": "b0efbe765bede97b0d8f5ed03cb8860b2457efea6fad266ad1b519a832771ec3",
+    "registry_sha256": "9c3b01fec17ed7446c13e35c672034f58e62ede4e58dc11d819e30dccc29c4c5",
     "verified_intersections": 3,
     "policy": "police position type; exact district-qualified roads; curated physical intersection evidence; conservative fallback"
   },

@@ -4,7 +4,7 @@
 
 ## 取得與使用
 
-更新本分支程式，下載 [data-2021-2025-v2](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2) 完整資料包，將包內 `data/processed` 放入專案。Git 的 `data/samples` 也有相同新欄位，可供畫面開發，不能作正式結論。舊 v1 完整檔沒有進階欄位；一般 pull 不會自動更新完整檔。
+下載[初版 v2 完整資料包](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)，將包內 `data/processed` 放入專案。要取得本文所列的新版分組結果，請依[重跑與追溯](#重跑與追溯)使用本分支的程式和 Git 裡的核對清單重跑。Git 的 `data/samples` 已含新版分組，可供畫面開發。正式分析使用完整資料。舊 v1 完整檔需先補欄，方式見下方重跑說明。
 
 ```python
 from utils.location_normalization import summarize_hotspots

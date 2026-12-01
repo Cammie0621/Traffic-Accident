@@ -182,9 +182,9 @@ CSV／Parquet 輸出格式依課程與部署需求決定；使用 Parquet 時需
 
 請下載 Release 的 Assets 中名為 `Traffic-Accident-2021-2025-cleaned-data.zip` 的資料包。GitHub 自動產生的 `Source code` ZIP 僅封存程式與開發小樣本，不包含完整清理資料。
 
-v2 新增警方位置類型與進階熱點欄位。請同步更新本分支程式；核對清單目前 1 處實際路口，其餘未核對路口保留順序並標待覆核。這次沒有校正經緯度。
+已發布的初版 v2 包含警方位置類型及熱點分組欄位，核對清單收錄 1 處路口。本分支的核對清單收錄 3 處。若要取得新版分組結果，先將資料包內的 `data/processed` 放入專案，再從專案根目錄執行 `python scripts/enrich_locations.py`。重跑使用 Git 裡的新版清單。
 
-解壓到新資料夾，再將包內的整個 `data/processed` 放入自己的專案；資料包也附同版 `data/reference` 核對清單，結構如下：
+解壓到新資料夾，再將包內的整個 `data/processed` 放入自己的專案。資料包另附初版的 `data/reference` 清單供查閱。專案內的完整資料結構如下：
 
 ```text
 Traffic-Accident/
