@@ -13,7 +13,7 @@ python -m streamlit run app.py
 
 ## 2. A 部分資料交接
 
-本版已完成 2021–2025 五年六都資料清理與 A 的年齡圖整合。使用 Python 3.11；組員可從 [五年資料 Release](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2) 下載完整資料，將包內整個 data/processed 放入專案即可開發。
+本版已完成 2021–2025 五年六都資料清理與 A 的年齡圖整合。使用 Python 3.11，依 README 下載並解壓完整資料，將包內的 `data/processed` 放入專案即可開發。 [完整清理資料下載](../README.md#完整清理資料下載)
 
 若需重建，將 110–114 年五份年度 ZIP 放在 data/raw，執行 `python scripts/preprocess.py --years 2021 2022 2023 2024 2025`；省略 --years 也預設五年。原始檔不需解壓、不改寫，每個完整來源檔清理後先壓縮記憶體中的字串型別，再整合五年，以控制大型資料的記憶體需求。指定單年時，建議另指定 --output-dir 與 --sample-dir 保留正式五年輸出。
 
@@ -38,10 +38,10 @@ load_data() 保持原本回傳 `(accidents, participants, is_sample)`；完整�
 
 ## 4. E 地點文字表格與地圖的交接
 
-A 已提供進階正規化欄位、可重跑補欄程式與彙整函式；E 的畫面仍由 E 實作。請下載[初版 v2 完整資料](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)，再依[重跑與追溯](e_location_normalization.md#重跑與追溯)，使用本分支的程式和 Git 裡的核對清單重跑完整資料。
+A 已提供地點正規化欄位與彙整函式，供 E 接入地點排行。五年完整資料下載包已完成地點分組，包含 3 處已核對路口。
 
 E 先套用非座標篩選，再以 `city`＋`hotspot_key` 分組；可直接呼叫 `utils.location_normalization.summarize_hotspots(filtered_accidents, top_n=20)`，取得排行及涵蓋件數。顯示 `hotspot_label` 與 `hotspot_kind`。摘要若包含 `position_type`，一併顯示為「警方位置大類」，以區分地點文字與熱點類型相同的不同分組。保留原地點和規則供回查，不要再把字串自行排序合併。
 
-規則、欄位、真實對照與限制見[進階正規化交接](e_location_normalization.md)及[資料字典](data_dictionary.md#e-熱點表格的地點分組規則)。確認路口才合併反序；同路重複標示路口未指明，路段門牌、方向、匝道等差異保留。已發布的初版 v2 清單有 1 處已核對路口，本分支的清單有 3 處。未核對的路口保留原文字順序，並標示待覆核。
+規則、欄位、真實對照與限制見[進階正規化交接](e_location_normalization.md)及[資料字典](data_dictionary.md#e-熱點表格的地點分組規則)。確認路口才合併反序；同路重複標示路口未指明，路段門牌、方向、匝道等差異保留。未核對的路口保留原文字順序，並標示待覆核。
 
 文字表格涵蓋有地點但無法在地圖定位的事故，另列缺地點、Top N 榜外及地圖繪入件數。每案傷亡只加總一次，原始紀錄保留。`coordinate_valid` 目前仍為粗範圍旗標，新增地圖排除不得連帶刪除其他適用分析的事故。
