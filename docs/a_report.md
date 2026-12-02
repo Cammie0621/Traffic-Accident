@@ -57,7 +57,7 @@ flowchart LR
 
 ## 操作與交接
 
-先從 [五年資料 Release](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v1) 下載完整清理資料並放入 data/processed，再啟動網站、選 participants 頁面。使用側邊年度、城市、事故類別，以及同頁車種控制；切換 5／10 歲組距，觀察年齡圖與有效筆數。待覆核值選項可比較 0 歲與高齡原值的影響。空選會顯示提示。
+先從 [五年資料 Release](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2) 下載完整清理資料並放入 data/processed，再啟動網站、選 participants 頁面。使用側邊年度、城市、事故類別，以及同頁車種控制；切換 5／10 歲組距，觀察年齡圖與有效筆數。待覆核值選項可比較 0 歲與高齡原值的影響。空選會顯示提示。
 
 前處理入口是 scripts/preprocess.py；共用規則位於 utils/cleaning.py；年齡圖位於 components/age_distribution.py；頁面組裝位於 pages/4_participants.py。欄位與品質規則分別見 [資料字典](data_dictionary.md)及[清理紀錄](data_quality.md)。
 
@@ -79,3 +79,8 @@ scripts/inspect_data.py 僅供十筆樣本練習，其簡化規則不應替代�
 ## 限制
 
 案件 ID 為推定、不是官方編號，依賴來源欄位與紀錄順序。年齡可能包含誤填，0 與高齡原值保留並標記待覆核；年齡圖不代表傷亡者年齡，也缺少人口、行駛里程與車流量等曝險分母。地點文字與警局核對不能取代行政界線空間驗證。
+
+
+## 進階地點交接
+
+A 另提供警方位置類型及熱點分組欄位，供 E 依「保留類型、有證據才合併」產生摘要。完整說明見[進階正規化交接](e_location_normalization.md)。這次僅新增事故表欄位，原事故 ID、當事者資料、年齡與傷亡統計維持一致；地圖座標校驗與 E 畫面仍由 E 接入。

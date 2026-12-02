@@ -7,12 +7,13 @@ import json
 from collections import Counter
 
 import pandas as pd
+from utils.location_normalization import normalize_locations
 
 # 建立辨識縣市的正規表示式
 SIX_CITIES = ["臺北市", "新北市", "桃園市", "臺中市", "臺南市", "高雄市"]
 REGIONS = SIX_CITIES + ["基隆市", "新竹市", "新竹縣", "苗栗縣", "彰化縣", "南投縣", "雲林縣", "嘉義市", "嘉義縣", "屏東縣", "宜蘭縣", "花蓮縣", "臺東縣", "澎湖縣", "金門縣", "連江縣"]
 REGION_PATTERN = r"^(" + "|".join(REGIONS) + r")"
-RAW_COLUMNS = ["發生年度", "發生月份", "發生日期", "發生時間", "事故類別名稱", "處理單位名稱警局層", "發生地點", "經度", "緯度", "當事者順位", "死亡受傷人數", "當事者事故發生時年齡", "當事者區分-類別-大類別名稱-車種", "當事者區分-類別-子類別名稱-車種", "當事者屬-性-別名稱", "當事者行動狀態大類別名稱", "當事者行動狀態子類別名稱", "肇因研判大類別名稱-主要", "肇因研判子類別名稱-主要"]
+RAW_COLUMNS = ["事故位置大類別名稱", "事故位置子類別名稱", "發生年度", "發生月份", "發生日期", "發生時間", "事故類別名稱", "處理單位名稱警局層", "發生地點", "經度", "緯度", "當事者順位", "死亡受傷人數", "當事者事故發生時年齡", "當事者區分-類別-大類別名稱-車種", "當事者區分-類別-子類別名稱-車種", "當事者屬-性-別名稱", "當事者行動狀態大類別名稱", "當事者行動狀態子類別名稱", "肇因研判大類別名稱-主要", "肇因研判子類別名稱-主要"]
 AGE_REASONS = {"valid": "可用年齡", "non_person": "非人紀錄", "unidentified_person": "肇逃尚未查獲", "missing": "未填年齡", "not_numeric": "無法解析", "negative": "負值代碼", "not_integer": "非整數", "over_120": "超出專案檢查範圍"}
 
 
@@ -243,6 +244,12 @@ def build_tables(source: pd.DataFrame, source_file: str, expected_year: int):
     sequence = frame.groupby("accident_id", sort=False).cumcount() + 1
     frame["participant_id"] = frame["accident_id"] + "-p" + sequence.astype(str)
 
+    # 警方位置分類獨立於既有案件識別；衝突者保留案件並停用進階合併。
+    frame["position_type_raw"] = frame["事故位置大類別名稱"]
+    frame["position_subtype_raw"] = frame["事故位置子類別名稱"]
+    position_conflicts = frame.groupby("accident_id", sort=False)[["position_type_raw", "position_subtype_raw"]].nunique(dropna=False).gt(1).any(axis=1)
+    frame["position_type_conflict"] = frame["accident_id"].map(position_conflicts)
+
     # 10. 建立事故表：分組已驗證一致，每案取順位 1 的事故欄位。
     # 因此每案只留一列，後續傷亡加總應使用這張表，避免按當事者重複加總。
     accident_columns = [
@@ -254,7 +261,9 @@ def build_tables(source: pd.DataFrame, source_file: str, expected_year: int):
         "police_unit", "city_method", "city_conflict", "main_cause", "main_cause_detail",
         "source_file", "source_record",
     ]
+    accident_columns += ["position_type_raw", "position_subtype_raw", "position_type_conflict"]
     accidents = frame.loc[rank.eq(1), accident_columns].copy()
+    accidents = normalize_locations(accidents)
 
     # size 計算每案來源紀錄數；布林 is_person 加總則是人的紀錄數。
     # map 依事故 ID 將各案統計對回事故表，包含非人紀錄的總數另行保留。

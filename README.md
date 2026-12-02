@@ -45,6 +45,7 @@
 - 五年依來源欄位與順位驗證建立 1,309,477 個推定案件、2,953,984 列原始當事者紀錄，其中人的有效年齡 2,799,962 人次。各年度筆數見清理紀錄。
 - A 的年齡直方圖可切換 5／10 歲組距、共用車種與全站條件；明示無效年齡、非人紀錄及待覆核值。
 - 提供 1,800 個整案、4,355 筆來源當事者紀錄的固定真實開發樣本；完整五年資料可由下方 Releases 下載，或由前處理腳本重建。
+- 已完成警方位置類型補欄及保守地點正規化，提供 E 的 `hotspot_key`、顯示文字、規則與待覆核標記，詳見[進階地點交接](docs/e_location_normalization.md)。原案件與傷亡統計保留。
 - [資料字典](docs/data_dictionary.md)、[清理紀錄](docs/data_quality.md)、[A 部分操作與報告說明](docs/a_report.md)。推定案件 ID 不是官方案件編號。
 - C 的總覽指標卡與月別折線圖已接入「總覽」頁，見 [C 操作與報告說明](docs/c_report.md)。
 - D 已完成星期×小時熱力圖、小時折線圖、車種聯集與「全部／平日／週末」共用切換，兩圖件數一致並支援切頁保留、空選及重設共用條件，見 [D 操作與驗證說明](docs/d_report.md)。
@@ -112,7 +113,7 @@
 6. 座標缺失或無效者不繪製地圖，但保留於適用的非地圖統計，呈現總件數與可定位件數差異。
 7. 檢查年齡空值、0 與異常值的原始定義後制定規則；不把 0 自動當成缺值。年齡無效者僅排除於年齡分析。
 8. 檢查重複紀錄，不以事故欄位相同就刪除不同當事者。
-9. 地點文字正規化後才彙整排名；明確區分路口、路段與地址，避免誤稱為同一事故點。
+9. 保留警方位置大類／子類，另產生 `hotspot_key` 供摘要分組；僅有證據的完整路口才合併反序，路段、門牌、方向及匝道等差異保留。原地點與案件 ID 不變。
 10. 輸出清理資料與清理紀錄，保留前後筆數、排除原因及資料涵蓋期間。
 
 ### 車種篩選
@@ -176,12 +177,14 @@ CSV／Parquet 輸出格式依課程與部署需求決定；使用 Parquet 時需
 
 目前已提供 2021–2025 五年六都 A1／A2 完整清理資料，共 60 個月份、1,826 個涵蓋日曆日。
 
-- [下載 2021–2025 五年完整清理資料 ZIP，約 176 MB](https://github.com/Cammie0621/Traffic-Accident/releases/download/data-2021-2025-v1/Traffic-Accident-2021-2025-cleaned-data.zip)
-- [版本說明與檔案校驗](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v1)
+- [下載 2021–2025 五年完整清理資料 v2 ZIP](https://github.com/Cammie0621/Traffic-Accident/releases/download/data-2021-2025-v2/Traffic-Accident-2021-2025-cleaned-data.zip)
+- [版本說明與檔案校驗](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)
 
 請下載 Release 的 Assets 中名為 `Traffic-Accident-2021-2025-cleaned-data.zip` 的資料包。GitHub 自動產生的 `Source code` ZIP 僅封存程式與開發小樣本，不包含完整清理資料。
 
-解壓到新資料夾，再將包內的整個 `data/processed` 放入自己的專案，結構如下：
+已發布的初版 v2 包含警方位置類型及熱點分組欄位，核對清單收錄 1 處路口。本分支的核對清單收錄 3 處。若要取得新版分組結果，先將資料包內的 `data/processed` 放入專案，再從專案根目錄執行 `python scripts/enrich_locations.py`。重跑使用 Git 裡的新版清單。
+
+解壓到新資料夾，再將包內的整個 `data/processed` 放入自己的專案。資料包另附初版的 `data/reference` 清單供查閱。專案內的完整資料結構如下：
 
 ```text
 Traffic-Accident/
@@ -196,9 +199,11 @@ Traffic-Accident/
 
 網站會優先讀取完整資料。全選五年、六都、A1／A2 及全部車種時，應顯示 1,309,477 件事故與 2,799,962 筆有效年齡。年度可單選、多選或全選；各年度數字見清理紀錄。只有 `data/samples` 時會載入 1,800 件事故的開發小樣本，不能據此作正式全年結論。
 
-歷史資料版本保留供重現：[2025 單年](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2025-v1)、[2024–2025 兩年](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2024-2025-v2)。
+歷史資料版本保留供重現：[五年 v1](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v1)、[2025 單年](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2025-v1)、[2024–2025 兩年](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2024-2025-v2)。
 
 完整清理資料透過 Releases 發布，`data/processed` 仍由 Git 忽略。一般 clone、pull 或 merge 只取得程式與小樣本，組員須另外下載上述資料包。
+
+已持有 v1 且保留原始年度 ZIP 時，可執行 `python scripts/enrich_locations.py` 補上分類與分組欄位；已持有 v2 時，同指令可重套更新後的核對清單，不重讀 CSV。詳見[重跑與追溯](docs/e_location_normalization.md#重跑與追溯)。
 
 ## 本機執行
 

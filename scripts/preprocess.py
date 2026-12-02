@@ -18,9 +18,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from utils.cleaning import AGE_REASONS, RAW_COLUMNS, SIX_CITIES, build_tables, regions
+from utils.location_normalization import registry_info, normalization_summary
 
 SOURCE_PAGES = {2021:158865, 2022:161199, 2023:167905, 2024:172969, 2025:177136}
-VERSION = "annual-a-v4"
+VERSION = "annual-a-v5"
 
 
 def dump_json(path, data):
@@ -137,7 +138,10 @@ def run(args):
     if len(accidents) != sum(a["source_rank_one"] for a in audits):
         raise ValueError("Case/source ordinal reconciliation failed")
     metadata = {"pipeline_version":VERSION, "generated_at_utc":datetime.now(timezone.utc).isoformat(), "is_sample":False, "years":sorted(set(args.years)), "cities":SIX_CITIES, "accident_count":len(accidents), "participant_records":len(participants), "person_records":int(participants["is_person"].sum()), "non_person_records":int((~participants["is_person"]).sum()), "valid_age_records":int(participants["age_valid"].sum()), "deaths":int(accidents["deaths"].sum()), "injuries":int(accidents["injuries"].sum()), "date_start":str(accidents["date"].min().date()), "date_end":str(accidents["date"].max().date()), "coverage":coverage, "sources":manifests, "case_id_method":"derived composite key; a unique ordinal-1 key is independent of row order, repeated keys use validated source resets; not official case ID", "age_rule":"identified person, integer 0..120; raw retained; zero and age>=100 flagged for review; unidentified hit-and-run excluded from age analysis"}
+    metadata["location_normalization"] = registry_info()[1]
+    metadata["location_normalization_summary"] = normalization_summary(accidents)
     quality = {"pipeline_version":VERSION, "source_totals":dict(totals), "age_reason_counts":{str(k):int(v) for k,v in participants["age_invalid_reason"].value_counts().items()}, "age_reason_labels":AGE_REASONS, "age_review_records":int(participants["age_review_required"].sum()), "same_key_split_groups":sum(a["same_key_split_groups"] for a in audits), "ordinal_repeated_rows":int(participants["ordinal_repeated"].sum()), "invalid_coordinate_cases":int((~accidents["coordinate_valid"]).sum()), "invalid_date_cases":int((~accidents["date_valid"]).sum()), "invalid_time_cases":int((~accidents["time_valid"]).sum()), "per_source":audits, "checks":{"unique_accident_id":True,"unique_participant_id":True,"all_participants_linked":True,"source_records_reconciled":True,"case_boundaries_shared_fields_consistent":True,"casualties_counted_once_per_case":True}}
+    quality["location_normalization"] = normalization_summary(accidents)
     accidents = compact(accidents)
     participants = compact(participants)
     write_tables(args.output_dir, accidents, participants, metadata, quality)
@@ -145,6 +149,7 @@ def run(args):
     sample_acc = accidents.sort_values("accident_id").groupby(["year","city","accident_type"], observed=True, sort=False).head(args.sample_per_group).copy()
     sample_part = participants[participants["accident_id"].isin(sample_acc["accident_id"])].copy()
     sample_meta = dict(metadata, is_sample=True, accident_count=len(sample_acc), participant_records=len(sample_part), person_records=int(sample_part["is_person"].sum()), non_person_records=int((~sample_part["is_person"]).sum()), valid_age_records=int(sample_part["age_valid"].sum()), deaths=int(sample_acc["deaths"].sum()), injuries=int(sample_acc["injuries"].sum()), sample_method=f"deterministic hash-order {args.sample_per_group} cases per year/city/type; all linked party rows retained", parent_accident_count=len(accidents), scope_note="Development sample only; source coverage calendar describes the full source, not sample completeness")
+    sample_meta["location_normalization_summary"] = normalization_summary(sample_acc)
     write_tables(args.sample_dir, sample_acc, sample_part, sample_meta)
     metadata["processing_seconds"] = round(time.perf_counter()-started,2)
     metadata["output_bytes"] = {p.name:p.stat().st_size for p in args.output_dir.glob("*.parquet")}
