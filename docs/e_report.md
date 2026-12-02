@@ -47,4 +47,18 @@
 - **排序與 Top N。** 可依事故件數、死亡人數或受傷人數由高到低排序，再取前 10、20、50 或 100 組。預設依事故件數取前 20 組。表格下方列出篩選總件數、榜內件數、榜外件數及缺少地點件數。
 - **五年結果。** 全日以事故件數排序時，Top 20 涵蓋 6,307 件。首列是臺北市內湖區民權東路 6 段，538 件，類型為「路口未指明」。這組應以道路層級解讀。
 
+## 自動化驗證
+
+E 的 5 項回歸測試使用固定的小型資料，涵蓋地圖與排行的時段同步、每案計數、界外或無座標事故、排序與 Top N、空選提示及網格件數加總。測試可在專案根目錄單獨執行。詳見 [E 回歸測試](../tests/test_spatial_map.py)。
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -p test_spatial_map.py -v
+```
+
+2026-12-02 使用完整五年 v5 資料執行全專案測試，共 96 項通過，其中包含 E 的 5 項。
+
+```powershell
+& .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+```
+
 [資料字典](data_dictionary.md) · [資料清理紀錄](data_quality.md) · [臺灣陸地界線圖資](https://data.gov.tw/dataset/7442) · [空間熱點頁](../pages/3_map.py) · [地圖模組](../components/spatial_map.py)
