@@ -1,21 +1,44 @@
-import numpy as np
-import pandas as pd
-import pydeck as pdk
-import streamlit as st
-
-from utils.chart_style import ACCIDENT_TYPE_COLORS, PRIMARY_COLOR
-
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
+import numpy as np
+import pandas as pd
+import pydeck as pdk
 import shapefile
+import streamlit as st
 from shapely import intersects_xy, make_valid, prepare, union_all
 from shapely.geometry import shape
+
+from utils.chart_style import ACCIDENT_TYPE_COLORS, PRIMARY_COLOR
+from utils.location_normalization import summarize_hotspots
 
 
 POINT_MAP_LIMIT = 300_000
 GRID_BINS_PER_DEGREE = 50
+
+HOTSPOT_COLUMNS = [
+    "accident_id", "city", "hotspot_key", "hotspot_label", "hotspot_kind",
+    "deaths", "injuries",
+]
+HOTSPOT_SORT_LABELS = {
+    "accidents": "事故件數",
+    "deaths": "死亡人數",
+    "injuries": "受傷人數",
+}
+HOTSPOT_TOP_N = (10, 20, 50, 100)
+HOTSPOT_KIND_LABELS = {
+    "intersection_confirmed": "已核對路口",
+    "intersection_unverified": "待核對路口",
+    "intersection_unspecified": "路口未指明",
+    "road_segment": "路段",
+    "interchange": "交流道",
+    "highway": "公路里程",
+    "other": "其他",
+    "unknown": "未分類",
+    "type_conflict": "分類待覆核",
+}
 
 TAIWAN_BOUNDARY_PATH = (
     Path(__file__).resolve().parents[1]
@@ -51,16 +74,9 @@ def render(
     *,
     key_prefix: str = "spatial",
 ) -> None:
-    """以事故表繪製事故點位或網格，並顯示定位件數。"""
-    coordinates = ["latitude", "longitude"]
-    point_columns = [
-        "accident_id", *coordinates, "accident_type", "deaths", "injuries",
-        "date", "datetime", "location", "main_cause",
-    ]
-    required_columns = {"coordinate_valid", "hour", *point_columns}
-
-    if not required_columns.issubset(accidents.columns):
-        st.info("目前資料缺少繪製事故地圖所需的欄位。")
+    """在共用時段內呈現事故地圖與地點排行。"""
+    if "hour" not in accidents:
+        st.info("目前資料缺少事故發生小時欄位。")
         return
 
     start_hour, end_hour = st.slider(
@@ -86,6 +102,22 @@ def render(
             f"目前時段｜{start_hour:02d}:00–{end_hour:02d}:59，"
             "只計入發生時間落在此區間的事故。"
         )
+
+    _render_map(accidents, key_prefix=key_prefix)
+    _render_hotspot_table(accidents, key_prefix=key_prefix)
+
+
+def _render_map(accidents: pd.DataFrame, *, key_prefix: str) -> None:
+    coordinates = ["latitude", "longitude"]
+    point_columns = [
+        "accident_id", *coordinates, "accident_type", "deaths", "injuries",
+        "date", "datetime", "location", "main_cause",
+    ]
+    required_columns = {"coordinate_valid", *point_columns}
+
+    if not required_columns.issubset(accidents.columns):
+        st.info("目前資料缺少繪製事故地圖所需的欄位。")
+        return
 
     valid_coordinates = accidents["coordinate_valid"].fillna(False)
     points = accidents.loc[valid_coordinates, point_columns]
@@ -249,4 +281,81 @@ def _render_grid_map(
         f"共 {len(grid):,} 格，涵蓋 {len(points):,} 件可定位事故。"
         "圓點半徑 4、7、10 像素分別對應 1、10、100 件。"
         "滑鼠移到圓點可查看該格的確切件數。"
+    )
+
+
+def _hash_hotspot_rows(accidents: pd.DataFrame) -> str:
+    rows = pd.util.hash_pandas_object(accidents, index=False)
+    return sha256(rows.to_numpy().tobytes()).hexdigest()
+
+
+@st.cache_data(
+    max_entries=4,
+    show_spinner="整理地點排行…",
+    hash_funcs={pd.DataFrame: _hash_hotspot_rows},
+)
+def _hotspot_rankings(accidents: pd.DataFrame):
+    summary, coverage = summarize_hotspots(accidents)
+    rankings = {
+        column: summary.nlargest(max(HOTSPOT_TOP_N), column, keep="first")
+        for column in HOTSPOT_SORT_LABELS
+    }
+    return rankings, coverage
+
+
+def _render_hotspot_table(accidents: pd.DataFrame, *, key_prefix: str) -> None:
+    st.subheader("事故地點排行")
+    st.caption(
+        "與地圖共用時段。只要有地點文字，無法在地圖定位的事故也會納入排行。"
+    )
+
+    if not set(HOTSPOT_COLUMNS).issubset(accidents.columns):
+        st.info("目前資料缺少地點正規化欄位，請使用 A 提供的新版資料。")
+        return
+
+    columns = HOTSPOT_COLUMNS.copy()
+    if "position_type_raw" in accidents:
+        columns.append("position_type_raw")
+
+    rankings, coverage = _hotspot_rankings(accidents[columns])
+    total = coverage["total_cases"]
+    with_location = coverage["located_text_cases"]
+    missing = coverage["missing_location_cases"]
+    if not with_location:
+        st.info(f"目前 {total:,} 件符合條件的事故中，沒有可供排行的地點。")
+        return
+
+    sort_column, limit_column = st.columns(2)
+    sort_by = sort_column.selectbox(
+        "排序依據",
+        options=list(HOTSPOT_SORT_LABELS),
+        format_func=HOTSPOT_SORT_LABELS.__getitem__,
+        key=f"{key_prefix}_hotspot_sort",
+    )
+    top_n = limit_column.selectbox(
+        "Top N",
+        options=HOTSPOT_TOP_N,
+        index=1,
+        key=f"{key_prefix}_hotspot_top_n"
+    )
+    shown = rankings[sort_by].head(top_n)
+    shown_cases = int(shown["accidents"].sum())
+
+    display_columns = {
+        "city": "縣市",
+        "hotspot_label": "地點",
+        "hotspot_kind": "熱點類型",
+    }
+    if "position_type" in shown:
+        display_columns["position_type"] = "警方位置大類"
+    display_columns.update(HOTSPOT_SORT_LABELS)
+
+    display = shown[list(display_columns)].rename(columns=display_columns)
+    display["熱點類型"] = (
+        display["熱點類型"].astype("string").replace(HOTSPOT_KIND_LABELS)
+    )
+    st.dataframe(display, hide_index=True, width="stretch")
+    st.caption(
+        f"符合時段與篩選條件 {total:,} 件｜榜內 {shown_cases:,} 件｜"
+        f"榜外 {with_location - shown_cases:,} 件｜缺少地點 {missing:,} 件"
     )
