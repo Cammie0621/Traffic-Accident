@@ -4,7 +4,7 @@
 
 ## 取得與使用
 
-下載[初版 v2 完整資料包](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)，將包內 `data/processed` 放入專案。要取得本文所列的新版分組結果，請依[重跑與追溯](#重跑與追溯)使用本分支的程式和 Git 裡的核對清單重跑。Git 的 `data/samples` 已含新版分組，可供畫面開發。正式分析使用完整資料。舊 v1 完整檔需先補欄，方式見下方重跑說明。
+依 README 下載五年完整資料，將解壓後的 `data/processed` 放入專案。下載包已按隨附清單完成地點分組，可直接使用。`data/samples` 可供畫面開發。正式分析使用完整資料。 [完整清理資料下載](../README.md#完整清理資料下載)
 
 ```python
 from utils.location_normalization import summarize_hotspots
@@ -39,9 +39,7 @@ table, scope = summarize_hotspots(filtered_accidents, top_n=20)
 
 ## 證據與目前涵蓋範圍
 
-核對清單位於 `data/reference/verified_intersections.json`。已發布的初版 v2 收錄臺北市大安區「忠孝東路4段／敦化南路1段」1 處，依[消防署案例記載](https://www.nfa.gov.tw/pro/index.php?article_id=17739&code=list&flag=detail&ids=114)及[臺北市交通警察大隊路口記載](https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E)核對實際交會關係；不是把所有有斜線的地點自動視為路口。
-
-本 PR 的核對清單另加入臺南永康「中華路／中正南路」及臺北大同「鄭州路／西寧北路」。下列統計使用本 PR 的規則重跑，已發布的初版 v2 仍保留原分組結果。
+五年資料下載包附有 `data/reference/verified_intersections.json`，收錄的 3 處已核對路口分別為臺北大安「忠孝東路4段／敦化南路1段」、臺南永康「中華路／中正南路」、臺北大同「鄭州路／西寧北路」。正規化結果與下列統計均採用這份清單。忠孝／敦化的核對依據可查閱[消防署案例記載](https://www.nfa.gov.tw/pro/index.php?article_id=17739&code=list&flag=detail&ids=114)及[臺北市交通警察大隊路口記載](https://td.police.gov.taipei/cp.aspx?n=6FEDE1F9DBFD656E)。
 
 新增清單項目須有可回查的來源、完整縣市行政區與兩條道路，並逐項核對段巷弄。沒有證據時保持未核對，不能只把 `verified` 改成 true 來擴大合併。metadata 記錄 `hotspot-v1`、清單 SHA256 及已核對路口數；資料包附同版清單。規則或清單改動後須重跑產出，不能直接混用不同版本的鍵。
 
@@ -68,15 +66,15 @@ table, scope = summarize_hotspots(filtered_accidents, top_n=20)
 
 ## 重跑與追溯
 
-首次從 v1 補欄，保留五份原始 ZIP 於 `data/raw`，使用：
+核對清單或地點分組規則更新時，在專案根目錄重跑。
 
 ```bash
 python scripts/enrich_locations.py
 ```
 
-程式核對原 ZIP SHA256，依來源檔與紀錄序號回查所有當事者的位置大類／子類，確認各案的順位 1 與原地點相符，再補欄。舊事故欄位逐欄比對成功才寫出；當事者與日曆原檔保留，固定樣本沿用相同事故及順序。
+程式會沿用事故表已有的警方分類。若要重新核對原始來源，將五份原始年度 ZIP 放入 `data/raw`，並加入 `--refresh-source`。程式會核對原 ZIP 的 SHA-256，依來源檔與紀錄序號回查警方分類，並確認各案的順位 1 與原地點相符。既有事故欄位逐欄比對成功後才寫出，固定樣本沿用相同事故及順序。
 
-已用 v2 且只更新核對清單時，同指令可直接沿用已有警方分類，不重讀 CSV；若要重新核對原始來源，加入 `--refresh-source`。可用 `--output-dir`、`--output-sample-dir` 指定獨立輸出。重建全部原始資料仍用 `python scripts/preprocess.py --years 2021 2022 2023 2024 2025`，版本為 `annual-a-v5`。
+可用 `--output-dir`、`--output-sample-dir` 指定獨立輸出。從原始資料重建完整五年資料時，執行 `python scripts/preprocess.py --years 2021 2022 2023 2024 2025`。
 
 原始地點保留在 `location_raw`；原事故與警方分類可依 `source_file`、`source_record` 回查。核對規則與證據由 `hotspot_rule`、`hotspot_evidence_id` 追溯。
 
