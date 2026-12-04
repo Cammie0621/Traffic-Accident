@@ -11,6 +11,11 @@ SIX_CITIES = [
     "高雄市",
 ]
 ACCIDENT_TYPES = ["A1", "A2"]
+ACCIDENT_TYPE_HELP = (
+    "**A1**：事故造成人員當場或在 24 小時內死亡。\n\n"
+    "**A2**：事故造成人員受傷，或超過 24 小時後死亡。"
+)
+ACCIDENT_TYPE_SOURCE = "https://data.gov.tw/dataset/177136"
 
 
 def filter_data(accidents, participants, years, cities, types, *, include_participants=True):
@@ -130,6 +135,7 @@ def render_sidebar_filters(
                 {"global_types": st.session_state["sb_types"]}
             ),
         )
+        st.caption(ACCIDENT_TYPE_HELP)
 
         st.button(
             "重設共用篩選",

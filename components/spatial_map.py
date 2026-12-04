@@ -235,7 +235,7 @@ def _render_map(accidents: pd.DataFrame, *, key_prefix: str) -> None:
     )
     st.pydeck_chart(chart, key=map_key)
     st.caption(
-        "顏色｜A1 紅色（死亡事故）、A2 橘色（受傷事故）。"
+        "顏色｜A1 紅色（當場或 24 小時內死亡）、A2 橘色（受傷或超過 24 小時後死亡）。"
         "點位半徑｜3 像素加上死亡與受傷人數，傷亡達 10 人以上時以 13 像素顯示。"
     )
 
