@@ -255,7 +255,7 @@ def home():
     try:
 
         # 使用專案共用資料讀取功能
-        accidents, participants, is_sample = load_data()
+        accidents, participants, is_sample = load_data(profile="home")
 
         # 提醒目前是否使用測試資料
         if is_sample:
@@ -266,10 +266,12 @@ def home():
             )
 
         # 同一資料版本的首頁統計不必在每次返回時重新掃描。
+        # 載入器已驗證事故表 ID 唯一，首頁省略 accident_id 時直接取列數即可。
         accident_count, city_count, death_count, injury_count = session_result(
             "home_summary", (accidents,), (),
             lambda: (
-                accidents["accident_id"].nunique(), accidents["city"].nunique(),
+                accidents["accident_id"].nunique() if "accident_id" in accidents else len(accidents),
+                accidents["city"].nunique(),
                 int(accidents["deaths"].sum()), int(accidents["injuries"].sum()),
             ),
         )

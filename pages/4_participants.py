@@ -5,7 +5,7 @@ from utils.data_loader import load_data
 from utils.filters import render_sidebar_filters, filter_vehicle_data
 
 st.title("肇因與當事者")
-accidents, participants, is_sample = load_data()
+accidents, participants, is_sample = load_data(profile="participants")
 filtered_acc, filtered_part, info = render_sidebar_filters(accidents, participants)
 metadata = accidents.attrs.get("metadata", {})
 if is_sample:
