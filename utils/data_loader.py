@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import pandas as pd
 import streamlit as st
+from utils.data_cache import VIEW_PREFIX
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data" / "processed"
@@ -89,6 +90,9 @@ def _load_cached(directory: str, mode: str, signature: tuple):
     metadata["source_mode"] = mode
     accidents.attrs["metadata"] = metadata
     participants.attrs["metadata"] = metadata
+    version = (directory, mode, signature)
+    accidents.attrs["_source_version"] = version
+    participants.attrs["_source_version"] = version
     return accidents, participants, mode != "processed"
 
 
@@ -97,13 +101,29 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, bool]:
 
     Cache keys include both file timestamps/sizes, so adding or rebuilding data
     switches away from the previous sample without a manual cache clear.
+    Within a session the same read-only snapshot is reused, avoiding repeated
+    unpickling of millions of rows. Each session first obtains its own cache_data
+    copy; pages must copy working columns before editing loaded/filtered frames.
     """
     directory, mode = _source_directory()
+    paths = [] if directory is None else [
+        directory / name for name in ("accidents.parquet", "participants.parquet", "metadata.json")
+    ]
+    version = (str(directory), mode, _signature(paths))
+    cached = st.session_state.get("_loaded_data")
+    if cached is not None and cached[0] == version:
+        return cached[1]
+    # Data changes invalidate derived views, including ones on other pages.
+    for key in list(st.session_state):
+        if key.startswith(VIEW_PREFIX):
+            del st.session_state[key]
     if directory is None:
         accidents, participants = _make_sample_data()
         metadata = {"source_mode":"mock", "is_sample":True, "years":sorted(accidents["year"].unique().tolist())}
         accidents.attrs["metadata"] = metadata
         participants.attrs["metadata"] = metadata
-        return accidents, participants, True
-    paths = [directory / name for name in ("accidents.parquet", "participants.parquet", "metadata.json")]
-    return _load_cached(str(directory), mode, _signature(paths))
+        result = (accidents, participants, True)
+    else:
+        result = _load_cached(str(directory), mode, version[2])
+    st.session_state["_loaded_data"] = (version, result)
+    return result

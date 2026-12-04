@@ -13,6 +13,7 @@ from shapely.geometry import shape
 
 from utils.chart_style import ACCIDENT_TYPE_COLORS, PRIMARY_COLOR
 from utils.location_normalization import summarize_hotspots
+from utils.data_cache import session_result
 
 
 POINT_MAP_LIMIT = 300_000
@@ -48,8 +49,8 @@ TAIWAN_BOUNDARY_PATH = (
 )
 
 
-@st.cache_resource
-def _load_taiwan_land():
+@st.cache_resource(max_entries=2)
+def _load_taiwan_land(signature=None):
     with ZipFile(TAIWAN_BOUNDARY_PATH) as archive:
         geometry_data = archive.read("COUNTY_MOI_1140318.shp")
 
@@ -97,7 +98,10 @@ def render(
             .between(start_hour, end_hour)
             .fillna(False)
         )
-        accidents = accidents.loc[in_range]
+        accidents = session_result(
+            f"{key_prefix}_hours", (accidents,), (start_hour, end_hour),
+            lambda: accidents.loc[in_range],
+        )
         st.caption(
             f"目前時段｜{start_hour:02d}:00–{end_hour:02d}:59，"
             "只計入發生時間落在此區間的事故。"
@@ -119,24 +123,28 @@ def _render_map(accidents: pd.DataFrame, *, key_prefix: str) -> None:
         st.info("目前資料缺少繪製事故地圖所需的欄位。")
         return
 
-    valid_coordinates = accidents["coordinate_valid"].fillna(False)
-    points = accidents.loc[valid_coordinates, point_columns]
-    points = points.dropna(subset=coordinates)
-    points = points.drop_duplicates(subset="accident_id")
+    boundary_stat = TAIWAN_BOUNDARY_PATH.stat() if TAIWAN_BOUNDARY_PATH.is_file() else None
+    boundary_version = None if boundary_stat is None else (boundary_stat.st_mtime_ns, boundary_stat.st_size)
 
-    outside_count = 0
-    if not points.empty:
-        if not TAIWAN_BOUNDARY_PATH.is_file():
-            st.error("找不到臺灣陸地界線圖資，請放入 taiwan_land.zip。")
-            return
-
+    def select_points():
+        valid_coordinates = accidents["coordinate_valid"].fillna(False)
+        points = accidents.loc[valid_coordinates, point_columns]
+        points = points.dropna(subset=coordinates).drop_duplicates(subset="accident_id")
+        if points.empty:
+            return points, 0
+        if boundary_version is None:
+            return None, 0
         within_land = intersects_xy(
-            _load_taiwan_land(),
-            points["longitude"].to_numpy(),
-            points["latitude"].to_numpy(),
+            _load_taiwan_land(boundary_version), points["longitude"].to_numpy(), points["latitude"].to_numpy(),
         )
-        outside_count = int((~within_land).sum())
-        points = points.loc[within_land]
+        return points.loc[within_land], int((~within_land).sum())
+
+    points, outside_count = session_result(
+        f"{key_prefix}_points", (accidents,), boundary_version, select_points,
+    )
+    if points is None:
+        st.error("找不到臺灣陸地界線圖資，請放入 taiwan_land.zip。")
+        return
 
     st.caption(
         f"繪圖範圍｜臺灣陸地界線，含圖資內的外島。"
@@ -167,6 +175,8 @@ def _render_map(accidents: pd.DataFrame, *, key_prefix: str) -> None:
         _render_grid_map(points, view, map_key=map_key)
         return
 
+    # Tooltip columns belong to this rendering, not the cached point snapshot.
+    points = points.copy()
     colors = {
         accident_type: list(bytes.fromhex(color.removeprefix("#")))
         for accident_type, color in ACCIDENT_TYPE_COLORS.items()
@@ -236,27 +246,9 @@ def _render_grid_map(
     *,
     map_key: str,
 ) -> None:
-    coordinates = ["latitude", "longitude"]
-    locations = points[coordinates].to_numpy()
-    indices = np.floor(locations * GRID_BINS_PER_DEGREE).astype("int32")
-    centers = (indices + 0.5) / GRID_BINS_PER_DEGREE
-
-    offsets = locations - centers
-    offsets[:, 1] *= np.cos(np.deg2rad(centers[:, 0]))
-
-    grid_keys = ["grid_latitude", "grid_longitude"]
-    candidates = pd.DataFrame(locations, columns=coordinates)
-    candidates[grid_keys] = indices
-    candidates["distance_squared"] = np.square(offsets).sum(axis=1)
-
-    groups = candidates.groupby(grid_keys, sort=False)
-    representatives = candidates.loc[
-        groups["distance_squared"].idxmin(), [*grid_keys, *coordinates]
-    ].set_index(grid_keys)
-    grid = representatives.join(
-        groups.size().rename("accident_count")
-    ).reset_index(drop=True)
-    grid["radius_px"] = 4 + 3 * np.log10(grid["accident_count"])
+    grid = session_result(
+        f"{map_key}_grid", (points,), GRID_BINS_PER_DEGREE, lambda: _summarize_grid(points),
+    )
 
     layer = pdk.Layer(
         "ScatterplotLayer",
@@ -282,6 +274,31 @@ def _render_grid_map(
         "圓點半徑 4、7、10 像素分別對應 1、10、100 件。"
         "滑鼠移到圓點可查看該格的確切件數。"
     )
+
+
+def _summarize_grid(points):
+    coordinates = ["latitude", "longitude"]
+    locations = points[coordinates].to_numpy()
+    indices = np.floor(locations * GRID_BINS_PER_DEGREE).astype("int32")
+    centers = (indices + 0.5) / GRID_BINS_PER_DEGREE
+
+    offsets = locations - centers
+    offsets[:, 1] *= np.cos(np.deg2rad(centers[:, 0]))
+
+    grid_keys = ["grid_latitude", "grid_longitude"]
+    candidates = pd.DataFrame(locations, columns=coordinates)
+    candidates[grid_keys] = indices
+    candidates["distance_squared"] = np.square(offsets).sum(axis=1)
+
+    groups = candidates.groupby(grid_keys, sort=False)
+    representatives = candidates.loc[
+        groups["distance_squared"].idxmin(), [*grid_keys, *coordinates]
+    ].set_index(grid_keys)
+    grid = representatives.join(
+        groups.size().rename("accident_count")
+    ).reset_index(drop=True)
+    grid["radius_px"] = 4 + 3 * np.log10(grid["accident_count"])
+    return grid
 
 
 def _hash_hotspot_rows(accidents: pd.DataFrame) -> str:
@@ -317,7 +334,10 @@ def _render_hotspot_table(accidents: pd.DataFrame, *, key_prefix: str) -> None:
     if "position_type_raw" in accidents:
         columns.append("position_type_raw")
 
-    rankings, coverage = _hotspot_rankings(accidents[columns])
+    rankings, coverage = session_result(
+        f"{key_prefix}_hotspots", (accidents,), tuple(columns),
+        lambda: _hotspot_rankings(accidents[columns]),
+    )
     total = coverage["total_cases"]
     with_location = coverage["located_text_cases"]
     missing = coverage["missing_location_cases"]

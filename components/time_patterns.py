@@ -5,6 +5,8 @@ import streamlit as st
 
 from utils.widget_state import restore_widget_state, save_widget_state
 from utils.chart_style import PRIMARY_COLOR
+from utils.data_cache import session_result
+from utils.filters import filter_vehicle_data
 
 WEEKDAYS = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"]
 TIME_COLUMNS = {"weekday", "hour", "date_valid", "time_valid"}
@@ -16,14 +18,16 @@ def select_vehicle_accidents(accidents, participants, vehicles):
     involved_ids = participants.loc[
         participants["vehicle_type"].isin(vehicles), "accident_id"
     ].unique()
-    return accidents.loc[accidents["accident_id"].isin(involved_ids)].drop_duplicates(
-        "accident_id"
-    ).copy()
+    mask = accidents["accident_id"].isin(involved_ids) & ~accidents["accident_id"].duplicated()
+    return accidents.loc[mask]
 
 
 def summarize_heatmap(accidents):
     """回傳固定 168 格及不重複事故數；無效日期時間不進入任何格子。"""
-    cases = accidents.drop_duplicates("accident_id")
+    columns = ["accident_id", "weekday", "hour", "date_valid", "time_valid"]
+    if "datetime_valid" in accidents:
+        columns.append("datetime_valid")
+    cases = accidents[columns].drop_duplicates("accident_id")
     weekday = pd.to_numeric(cases["weekday"], errors="coerce")
     hour = pd.to_numeric(cases["hour"], errors="coerce")
     valid = (
@@ -175,12 +179,17 @@ def render(accidents, participants, *, key_prefix="time", vehicle_options=None,
         on_change=save_widget_state, args=(day_key,),
         help="平日為週一至週五，週末為週六、週日；兩張圖同步更新，未另判定國定假日或補班日。",
     )
-    vehicle_acc = select_vehicle_accidents(accidents, participants, vehicles)
+    vehicle_acc, _ = filter_vehicle_data(
+        accidents, participants, vehicles, key_prefix=key_prefix,
+    )
     if not TIME_COLUMNS.issubset(vehicle_acc.columns):
         st.info("目前資料缺少星期、小時或日期時間有效標記，無法繪製時間圖。請載入正式清理資料或開發樣本。")
         return
 
-    summary, hourly, counts = summarize_time_patterns(vehicle_acc, day_group)
+    summary, hourly, counts = session_result(
+        f"{key_prefix}_summary", (vehicle_acc,), day_group,
+        lambda: summarize_time_patterns(vehicle_acc, day_group),
+    )
     first, second, third = st.columns(3)
     first.metric("車種涉及事故", f"{counts['total_cases']:,} 件")
     second.metric("日期時間有效事故", f"{counts['valid_time_cases']:,} 件")

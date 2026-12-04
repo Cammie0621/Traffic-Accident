@@ -2,6 +2,7 @@
 import streamlit as st
 
 from utils.data_loader import load_data
+from utils.data_cache import session_result
 
 
 # 網站基本設定
@@ -229,17 +230,13 @@ def home():
                 icon=":material/warning:",
             )
 
-        # 計算統計指標
-        accident_count = accidents["accident_id"].nunique()
-
-        city_count = accidents["city"].nunique()
-
-        death_count = int(
-            accidents["deaths"].sum()
-        )
-
-        injury_count = int(
-            accidents["injuries"].sum()
+        # 同一資料版本的首頁統計不必在每次返回時重新掃描。
+        accident_count, city_count, death_count, injury_count = session_result(
+            "home_summary", (accidents,), (),
+            lambda: (
+                accidents["accident_id"].nunique(), accidents["city"].nunique(),
+                int(accidents["deaths"].sum()), int(accidents["injuries"].sum()),
+            ),
         )
 
         # 顯示四張統計卡片

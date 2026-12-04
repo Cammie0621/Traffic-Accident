@@ -7,6 +7,7 @@ import streamlit as st
 from utils.chart_style import PRIMARY_COLOR
 from utils.cleaning import AGE_REASONS
 from utils.widget_state import restore_widget_state, save_widget_state
+from utils.data_cache import session_result
 
 
 def select_valid_ages(participants: pd.DataFrame, exclude_review: bool = False):
@@ -18,6 +19,8 @@ def select_valid_ages(participants: pd.DataFrame, exclude_review: bool = False):
     review = participants.get("age_review_required", age.eq(0) | age.ge(100)).fillna(False).astype(bool)
     selected = valid & (~review if exclude_review else True)
     values = age.loc[selected].astype(int)
+    if "_source_version" in participants.attrs:
+        values.attrs["_source_version"] = participants.attrs["_source_version"]
     counts = {"records":len(participants), "person_records":int(person.sum()), "non_person_records":int((~person).sum()), "invalid_age_records":int((person & ~valid).sum()), "review_excluded":int((valid & ~selected).sum()), "valid_age_records":len(values)}
     return values, counts
 
@@ -62,8 +65,13 @@ def render(accidents: pd.DataFrame, participants: pd.DataFrame, *, key_prefix: s
             help="預設保留符合分析範圍的原始年齡。此選項用於比較待覆核值是否影響分布；0 歲不自動視為缺值。",
             on_change=save_widget_state, args=(review_key,),
         )
-    values, counts = select_valid_ages(participants, exclude_review)
-    histogram = build_histogram(values, width)
+    values, counts = session_result(
+        f"{key_prefix}_valid_ages", (participants,), exclude_review,
+        lambda: select_valid_ages(participants, exclude_review),
+    )
+    histogram = session_result(
+        f"{key_prefix}_histogram", (values,), width, lambda: build_histogram(values, width),
+    )
     first, second, third = st.columns(3)
     first.metric("可分析年齡", f"{counts['valid_age_records']:,} 人次")
     second.metric("人的紀錄未採用於年齡圖", f"{counts['invalid_age_records'] + counts['review_excluded']:,} 筆")
@@ -86,7 +94,10 @@ def render(accidents: pd.DataFrame, participants: pd.DataFrame, *, key_prefix: s
         st.write("年齡圖使用可辨識的人之紀錄，採可解析的 0–120 歲整數；120 是本專案檢查門檻，並非官方編碼定義。負值、未填、超出範圍、肇逃尚未查獲及明確非人紀錄不進入年齡分析，原始資料均保留。")
         st.write("0 歲保留；0 歲及 100 歲以上另標為待覆核。可用上方選項觀察排除後的分布。這些值未被自動改寫成其他年齡。")
         if "age_invalid_reason" in participants:
-            reasons = participants["age_invalid_reason"].astype(str).value_counts().rename_axis("reason").reset_index(name="紀錄筆數")
+            reasons = session_result(
+                f"{key_prefix}_age_reasons", (participants,), (),
+                lambda: participants["age_invalid_reason"].astype(str).value_counts().rename_axis("reason").reset_index(name="紀錄筆數"),
+            ).copy()
             reasons["狀態"] = reasons["reason"].map(AGE_REASONS).fillna(reasons["reason"])
             st.dataframe(reasons[["狀態", "紀錄筆數"]], hide_index=True, width="stretch")
         if exclude_review:

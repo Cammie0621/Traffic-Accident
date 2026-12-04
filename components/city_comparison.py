@@ -3,6 +3,7 @@ import streamlit as st
 from utils.chart_style import PRIMARY_COLOR
 from utils.filters import SIX_CITIES
 from utils.widget_state import restore_widget_state, save_widget_state
+from utils.data_cache import session_result
 
 
 def render(
@@ -42,12 +43,12 @@ def render(
         args=(sort_key,),
     )
 
-    # 使用副本彙整：依城市計算不重複事故件數
-    df = accidents.copy()
-    summary = (
-        df.groupby("city", as_index=False, observed=True)["accident_id"]
+    # 彙整只讀取城市與案件 ID，不需複製整張事故表。
+    summary = session_result(
+        f"{key_prefix}_counts", (accidents,), (),
+        lambda: accidents.groupby("city", as_index=False, observed=True)["accident_id"]
         .nunique()
-        .rename(columns={"accident_id": "事故件數（件）"})
+        .rename(columns={"accident_id": "事故件數（件）"}),
     )
 
     # 依北到南順序對齊所選城市，補上件數為 0 的城市
