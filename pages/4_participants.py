@@ -2,10 +2,10 @@ import streamlit as st
 from components.age_distribution import render as render_age
 from components.cause_and_age import render_causes, render_vehicle_ages
 from utils.data_loader import load_data
-from utils.filters import render_sidebar_filters
+from utils.filters import render_sidebar_filters, filter_vehicle_data
 
 st.title("肇因與當事者")
-accidents, participants, is_sample = load_data()
+accidents, participants, is_sample = load_data(profile="participants")
 filtered_acc, filtered_part, info = render_sidebar_filters(accidents, participants)
 metadata = accidents.attrs.get("metadata", {})
 if is_sample:
@@ -29,9 +29,9 @@ elif "participants_vehicles" not in st.session_state:
 selected_vehicles = st.multiselect("車種篩選（A 與 F 圖表共用）", options=all_vehicles, key="participants_vehicles")
 # 另存非 widget 狀態，避免切頁清除元件狀態後遺失車種選擇。
 st.session_state["participants_selected_vehicles"] = selected_vehicles.copy()
-vehicle_part = filtered_part.loc[filtered_part["vehicle_type"].isin(selected_vehicles)].copy()
-involved_ids = vehicle_part["accident_id"].unique()
-vehicle_acc = filtered_acc.loc[filtered_acc["accident_id"].isin(involved_ids)].copy()
+vehicle_acc, vehicle_part = filter_vehicle_data(
+    filtered_acc, filtered_part, selected_vehicles, key_prefix="participants",
+)
 st.write(f"已選車種：{len(selected_vehicles)} 類｜涉及事故 {len(vehicle_acc):,} 件｜符合條件的當事者原始紀錄 {len(vehicle_part):,} 筆")
 st.caption("涉及事故採任一符合車種的當事者取得事故 ID，並以事故表計案；人的年齡分析另排除非人與無效年齡紀錄。")
 

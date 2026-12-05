@@ -12,6 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 from utils.widget_state import restore_widget_state, save_widget_state
+from utils.data_cache import session_result
 
 MODE_TOTAL = "總件數"
 MODE_DAILY = "每涵蓋日平均件數"
@@ -160,7 +161,7 @@ def year_colors(year_columns: list[str]) -> list[str] | None:
 def render_cards(accidents: pd.DataFrame, *, types: list[str] | None = None) -> dict[str, int]:
     """總覽指標卡：事故總件數、A1 件數、死亡與受傷人數。"""
     st.subheader("總覽指標")
-    cards = summarize_cards(accidents)
+    cards = session_result("overview_cards", (accidents,), (), lambda: summarize_cards(accidents))
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("事故總件數", f"{cards['accidents']:,} 件")
     c2.metric("A1 事故件數", f"{cards['a1']:,} 件")
@@ -209,8 +210,10 @@ def render(
         help="每涵蓋日平均＝該月事故件數 ÷ 來源資料涵蓋的日曆天數（不是有事故的日期數），可消除各月天數不同的影響。",
     )
 
-    monthly = summarize_monthly(accidents, coverage, years)
-    valid_total = int(valid_month_accidents(accidents).sum())
+    monthly, valid_total = session_result(
+        f"{key_prefix}_summary", (accidents,), (tuple(years), coverage.to_json()),
+        lambda: (summarize_monthly(accidents, coverage, years), int(valid_month_accidents(accidents).sum())),
+    )
     charted_total = int(monthly["count"].fillna(0).sum())
     invalid_date = len(accidents) - valid_total
     outside = int(monthly["uncovered_observed"].sum())

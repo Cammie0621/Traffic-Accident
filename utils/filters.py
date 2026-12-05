@@ -1,5 +1,6 @@
 import pandas as pd
 import streamlit as st
+from utils.data_cache import VIEW_PREFIX, session_result
 
 SIX_CITIES = [
     "臺北市",
@@ -10,6 +11,95 @@ SIX_CITIES = [
     "高雄市",
 ]
 ACCIDENT_TYPES = ["A1", "A2"]
+ACCIDENT_TYPE_HELP = (
+    "**A1**：事故造成人員當場或在 24 小時內死亡。\n\n"
+    "**A2**：事故造成人員受傷，或超過 24 小時後死亡。"
+)
+ACCIDENT_TYPE_SOURCE = "https://data.gov.tw/dataset/177136"
+
+
+def _validated_snapshot_version(frame, slot):
+    """Return the shared Parquet version when frame is an unmodified loader snapshot."""
+    cached = st.session_state.get("_loaded_data")
+    if cached is None or not isinstance(cached[1], dict):
+        return None
+    version, snapshots = cached
+    if version[1] == "mock":
+        return None
+    if any(frame is snapshot[slot] for snapshot in snapshots.values()):
+        return version
+    return None
+
+
+def filter_data(accidents, participants, years, cities, types, *, include_participants=True):
+    """Return read-only views for the selected scope; keep only the last scope.
+
+    Pages that only use accident statistics can skip participant membership work.
+    Full selections reuse the source frames instead of copying every column.
+    Validated Parquet snapshots share boolean row masks across page column profiles.
+    """
+    selection = (tuple(sorted(set(years))), tuple(sorted(set(cities))), tuple(sorted(set(types))))
+    profile = accidents.attrs.get("_column_profile", "full")
+    acc_version = _validated_snapshot_version(accidents, 0)
+
+    def select_accidents():
+        mask_key = f"{VIEW_PREFIX}global_accident_mask"
+        if acc_version is not None:
+            cached_mask = st.session_state.get(mask_key)
+            if cached_mask is not None and cached_mask[:2] == (acc_version, selection):
+                mask = cached_mask[2]
+                return accidents if mask is None else accidents.loc[mask]
+        mask = (
+            accidents["year"].isin(years)
+            & accidents["city"].isin(cities)
+            & accidents["accident_type"].isin(types)
+        )
+        shared_mask = None if mask.all() else mask
+        if acc_version is not None:
+            st.session_state[mask_key] = (acc_version, selection, shared_mask)
+        return accidents if shared_mask is None else accidents.loc[shared_mask]
+
+    filtered_acc = session_result(f"global_accidents_{profile}", (accidents,), selection, select_accidents)
+    if not include_participants:
+        return filtered_acc, participants.iloc[:0]
+
+    part_version = _validated_snapshot_version(participants, 1)
+
+    def select_participants():
+        if acc_version is not None and part_version == acc_version:
+            if filtered_acc is accidents:
+                return participants
+            mask_key = f"{VIEW_PREFIX}global_participant_mask"
+            cached_mask = st.session_state.get(mask_key)
+            if cached_mask is not None and cached_mask[:2] == (acc_version, selection):
+                mask = cached_mask[2]
+                return participants if mask is None else participants.loc[mask]
+            mask = participants["accident_id"].isin(filtered_acc["accident_id"].unique())
+            shared_mask = None if mask.all() else mask
+            st.session_state[mask_key] = (acc_version, selection, shared_mask)
+            return participants if shared_mask is None else participants.loc[shared_mask]
+        mask = participants["accident_id"].isin(filtered_acc["accident_id"].unique())
+        return participants if mask.all() else participants.loc[mask]
+
+    filtered_part = session_result(
+        f"global_participants_{profile}", (filtered_acc, participants), selection, select_participants,
+    )
+    return filtered_acc, filtered_part
+
+
+def filter_vehicle_data(accidents, participants, vehicles, *, key_prefix):
+    """Read-only vehicle union for a page; an accident is counted only once."""
+    def select():
+        part_mask = participants["vehicle_type"].isin(vehicles)
+        selected_part = participants if part_mask.all() else participants.loc[part_mask]
+        ids = selected_part["accident_id"].unique()
+        acc_mask = accidents["accident_id"].isin(ids) & ~accidents["accident_id"].duplicated()
+        selected_acc = accidents if acc_mask.all() else accidents.loc[acc_mask]
+        return selected_acc, selected_part
+
+    return session_result(
+        f"{key_prefix}_vehicle_scope", (accidents, participants), tuple(sorted(set(vehicles))), select,
+    )
 
 
 def _init_state(all_years: list[int]) -> None:
@@ -44,8 +134,10 @@ def _reset_filters(all_years: list[int]) -> None:
 def render_sidebar_filters(
     accidents: pd.DataFrame,
     participants: pd.DataFrame,
+    *,
+    include_participants: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """顯示共用側邊欄，回傳篩選後的事故表、當事者表與條件摘要。"""
+    """顯示共用側邊欄，回傳唯讀的篩選資料與條件摘要。"""
     all_years = sorted(accidents["year"].dropna().unique().tolist())
     _init_state(all_years)
 
@@ -82,6 +174,7 @@ def render_sidebar_filters(
                 {"global_types": st.session_state["sb_types"]}
             ),
         )
+        st.caption(ACCIDENT_TYPE_HELP)
 
         st.button(
             "重設共用篩選",
@@ -91,19 +184,10 @@ def render_sidebar_filters(
             help="將年度、縣市與事故類別恢復全選；保留車種及各圖表的局部設定。",
         )
 
-    # 1. 先篩選事故表
-    mask = (
-        accidents["year"].isin(years)
-        & accidents["city"].isin(cities)
-        & accidents["accident_type"].isin(types)
+    filtered_acc, filtered_part = filter_data(
+        accidents, participants, years, cities, types,
+        include_participants=include_participants,
     )
-    filtered_acc = accidents.loc[mask].copy()
-
-    # 2. 再依事故 ID 取出對應的當事者（確保兩表口徑一致）
-    valid_ids = filtered_acc["accident_id"].unique()
-    filtered_part = participants[
-        participants["accident_id"].isin(valid_ids)
-    ].copy()
 
     filter_info = {
         "years": years,

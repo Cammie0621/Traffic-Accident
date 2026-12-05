@@ -5,10 +5,12 @@ import streamlit as st
 
 from utils.chart_style import PRIMARY_COLOR
 from utils.widget_state import restore_widget_state, save_widget_state
+from utils.data_cache import session_result
 
 
 def summarize_causes(accidents):
-    cases = accidents.drop_duplicates("accident_id")
+    columns = ["accident_id", "main_cause"] if "main_cause" in accidents else ["accident_id"]
+    cases = accidents[columns].drop_duplicates("accident_id")
     if "main_cause" in cases:
         causes = cases["main_cause"].astype("string").str.strip()
         # 跨年來源使用兩種同義標籤，保留其他範圍不同的類別。
@@ -30,7 +32,9 @@ def summarize_causes(accidents):
 
 def render_causes(accidents, *, key_prefix):
     st.subheader("主要肇因排行")
-    ranking = summarize_causes(accidents)
+    ranking = session_result(
+        f"{key_prefix}_ranking", (accidents,), (), lambda: summarize_causes(accidents),
+    )
     if ranking.empty:
         st.info("目前條件下沒有符合的事故。")
         return
@@ -97,7 +101,10 @@ def render_vehicle_ages(participants, ages):
         st.info("目前條件下沒有可分析的年齡紀錄。")
         return
 
-    summary, outliers = summarize_vehicle_ages(participants, ages)
+    summary, outliers = session_result(
+        "vehicle_age_summary", (participants, ages), (),
+        lambda: summarize_vehicle_ages(participants, ages),
+    )
     total = int(summary["n"].sum())
     st.caption(f"有效年齡共 {total:,} 人次，使用與上方直方圖相同的車種與待覆核年齡設定。")
 

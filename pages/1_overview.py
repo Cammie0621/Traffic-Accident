@@ -5,9 +5,9 @@ from utils.filters import render_sidebar_filters
 
 st.title("總覽")
 
-accidents, participants, is_sample = load_data()
+accidents, participants, is_sample = load_data(profile="overview")
 filtered_acc, filtered_part, info = render_sidebar_filters(
-    accidents, participants
+    accidents, participants, include_participants=False,
 )
 
 if is_sample:

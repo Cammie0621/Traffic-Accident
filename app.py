@@ -1,7 +1,11 @@
 
+from pathlib import Path
+
 import streamlit as st
 
 from utils.data_loader import load_data
+from utils.data_cache import session_result
+from utils.filters import ACCIDENT_TYPE_HELP, ACCIDENT_TYPE_SOURCE
 
 
 # 網站基本設定
@@ -95,6 +99,38 @@ HOME_CSS = """
     margin-top: 8px;
 }
 
+/* Stretch the native page link across its own feature card. */
+div[class*="st-key-home_feature_"] {
+    position: relative;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+div[class*="st-key-home_feature_"]:hover {
+    border-color: #245B82;
+    background-color: #F1F5F9;
+}
+
+div[class*="st-key-home_feature_"]:focus-within {
+    outline: 2px solid #245B82;
+    outline-offset: 3px;
+}
+
+/* Intermediate wrappers must not constrain the stretched link to its text. */
+div[class*="st-key-home_feature_"] [data-testid="stElementContainer"],
+div[class*="st-key-home_feature_"] [data-testid="stPageLink"],
+div[class*="st-key-home_feature_"] [data-testid="stPageLink-NavLink"] {
+    position: static;
+}
+
+div[class*="st-key-home_feature_"] [data-testid="stPageLink-NavLink"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+}
+
 @media (max-width: 768px) {
     .hero {
         padding: 24px;
@@ -150,7 +186,7 @@ def metric_card(label, value, note, color="#245B82"):
 # ==================================================
 
 def feature_card(title, icon, description, path):
-    with st.container(border=True):
+    with st.container(border=True, key=f"home_feature_{Path(path).stem}"):
 
         st.markdown(f"### {title}")
 
@@ -158,7 +194,7 @@ def feature_card(title, icon, description, path):
 
         st.page_link(
             path,
-            label="進入分析",
+            label=f"進入{title}",
             icon=icon,
         )
 
@@ -219,7 +255,7 @@ def home():
     try:
 
         # 使用專案共用資料讀取功能
-        accidents, participants, is_sample = load_data()
+        accidents, participants, is_sample = load_data(profile="home")
 
         # 提醒目前是否使用測試資料
         if is_sample:
@@ -229,17 +265,15 @@ def home():
                 icon=":material/warning:",
             )
 
-        # 計算統計指標
-        accident_count = accidents["accident_id"].nunique()
-
-        city_count = accidents["city"].nunique()
-
-        death_count = int(
-            accidents["deaths"].sum()
-        )
-
-        injury_count = int(
-            accidents["injuries"].sum()
+        # 同一資料版本的首頁統計不必在每次返回時重新掃描。
+        # 載入器已驗證事故表 ID 唯一，首頁省略 accident_id 時直接取列數即可。
+        accident_count, city_count, death_count, injury_count = session_result(
+            "home_summary", (accidents,), (),
+            lambda: (
+                accidents["accident_id"].nunique() if "accident_id" in accidents else len(accidents),
+                accidents["city"].nunique(),
+                int(accidents["deaths"].sum()), int(accidents["injuries"].sum()),
+            ),
         )
 
         # 顯示四張統計卡片
@@ -385,6 +419,11 @@ def home():
         st.caption(
             "分析城市包含臺北市、新北市、桃園市、"
             "臺中市、臺南市及高雄市。"
+        )
+        st.markdown(ACCIDENT_TYPE_HELP)
+        st.caption(
+            "本專題不包含只有車輛或財物損失的事故。"
+            f"[查看官方事故分類定義]({ACCIDENT_TYPE_SOURCE})"
         )
 
     with right:

@@ -17,7 +17,7 @@ CITY_RESULTS = [
 st.title("結論與限制")
 st.caption("正式分析摘要｜2021-01-01 至 2025-12-31｜六都｜A1／A2｜全部車種")
 st.info("本頁是固定五年資料的報告摘要，不隨其他頁面的年度、城市、事故類別或車種篩選變動。要查看特定條件，請返回各分析頁。")
-accidents, participants, is_sample = load_data()
+accidents, participants, is_sample = load_data(profile="methods")
 metadata = accidents.attrs.get("metadata", {})
 if is_sample:
     st.warning("本機目前載入開發樣本，其他分析頁僅供操作測試。下列正式結論來自已核對的五年完整資料與報告文件，不是由本機樣本推估。")
@@ -150,7 +150,10 @@ st.markdown("""
 with st.expander("本機載入狀態與結果追溯"):
     mode = "開發樣本" if is_sample else "完整資料目錄"
     st.write(f"本機資料來源：{mode}；事故 {len(accidents):,} 件，當事者紀錄 {len(participants):,} 筆。")
-    st.write(f"本機載入年度：{metadata.get('years', sorted(accidents['year'].unique().tolist()))}")
+    loaded_years = metadata.get("years")
+    if loaded_years is None:
+        loaded_years = sorted(accidents["year"].unique().tolist())
+    st.write(f"本機載入年度：{loaded_years}")
     st.caption("本機資料可能與上述固定報告快照不同；更新資料後需重新核對報告數字。")
     st.markdown("""
 - [五年正式資料 v2](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)
