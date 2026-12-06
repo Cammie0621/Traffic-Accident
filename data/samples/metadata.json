@@ -1571,26 +1571,43 @@
   "parent_accident_count": 1309477,
   "scope_note": "Development sample only; source coverage calendar describes the full source, not sample completeness",
   "location_normalization": {
-    "version": "hotspot-v1",
-    "registry_sha256": "9c3b01fec17ed7446c13e35c672034f58e62ede4e58dc11d819e30dccc29c4c5",
-    "verified_intersections": 3,
-    "policy": "police position type; exact district-qualified roads; curated physical intersection evidence; conservative fallback"
+    "version": "hotspot-spatial-v4",
+    "osm_inputs": [
+      {
+        "filename": "taiwan-260101.osm.pbf",
+        "sha256": "5a281a9fafb8683af0a827cf043442b505245d578779f55a0e748ddc175a04e9"
+      }
+    ],
+    "official_roads": {
+      "filename": "taichung-114-roads.geojson",
+      "sha256": "86aabe25dcf299d83863c63930b332c7838cedf454e516d16fd03276ce7e1c90",
+      "source": "https://data.gov.tw/dataset/177459",
+      "lines": 125925
+    },
+    "junction_radius_metres": 25,
+    "road_radius_metres": 25,
+    "expanded_road_radius_metres": 50,
+    "road_ways": 440524,
+    "junction_nodes": 200409,
+    "attribution": "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright"
   },
   "location_normalization_summary": {
     "cases": 1800,
-    "groups": 1776,
+    "grouped_cases": 1800,
+    "groups": 1655,
     "missing_location_cases": 0,
-    "review_cases": 992,
+    "review_cases": 0,
+    "review_reasons": {},
     "position_type_conflicts": 0,
     "rules": {
-      "text_fallback": 807,
-      "unverified_intersection": 500,
-      "unparsed_intersection": 264,
-      "same_road_unspecified": 154,
-      "highway_mileage": 49,
-      "same_road_display": 15,
-      "exact_road": 10,
-      "verified_intersection": 1
+      "source_road_names": 1504,
+      "coordinates": 116,
+      "source_location": 99,
+      "nearest_road": 36,
+      "national_mileage": 30,
+      "official_road_map": 11,
+      "road_without_junction": 3,
+      "expanded_road_radius": 1
     }
   }
 }

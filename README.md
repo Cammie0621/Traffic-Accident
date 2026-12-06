@@ -50,7 +50,7 @@
 - B 已補齊 [操作、城市比較分析與 Trace Code 說明](docs/b_report.md)。
 - 「結論與限制」頁已整理固定五年完整資料摘要，包含城市、時間、空間、肇因與年齡分析，並說明方法、限制及後續方向。
 - 提供 1,800 個整案、4,355 筆來源當事者紀錄的固定真實開發樣本；完整五年資料可由下方 Releases 下載，或由前處理腳本重建。
-- 已完成警方位置類型補欄及保守地點正規化，提供 E 的 `hotspot_key`、顯示文字、規則與待覆核標記，詳見 [進階地點交接](docs/e_location_normalization.md)。原案件與傷亡統計保留。
+- 事故表提供警方位置類型與路網分組，熱點頁以 `hotspot_key` 統計路段、路口及國道。詳見 [地點分組](docs/e_location_normalization.md)。
 - 已提供 [資料字典](docs/data_dictionary.md)、[清理紀錄](docs/data_quality.md) 與 [A 部分操作與報告說明](docs/a_report.md)。推定案件 ID 不是官方案件編號。
 - C 的總覽指標卡與月別折線圖已接入「總覽」頁，見 [C 操作與報告說明](docs/c_report.md)。
 - D 已完成星期×小時熱力圖、小時折線圖、車種聯集與「全部／平日／週末」切換，兩圖件數一致並支援切頁保留、空選及重設共用條件，見 [D 操作與驗證說明](docs/d_report.md)。
@@ -132,7 +132,7 @@
 6. 座標缺失或無效者不繪製地圖，但保留於適用的非地圖統計，呈現總件數與可定位件數差異。
 7. 檢查年齡空值、0 與異常值的原始定義後制定規則；不把 0 自動當成缺值。年齡無效者僅排除於年齡分析。
 8. 檢查重複紀錄，不以事故欄位相同就刪除不同當事者。
-9. 保留警方位置大類／子類，另產生 `hotspot_key` 供摘要分組；僅有證據的完整路口才合併反序，路段、門牌、方向及匝道等差異保留。原地點與案件 ID 不變。
+9. 保留警方位置大類／子類，優先依原始路名產生 `hotspot_key`。原文資訊不足時，再用座標配對。同一路段合併，路口路名統一順序，國道按整條路線計數並保留逐案里程。
 10. 輸出清理資料與清理紀錄，保留前後筆數、排除原因及資料涵蓋期間。
 
 ### 車種篩選
@@ -177,7 +177,7 @@ project/
 │   ├── city_comparison.py    # B
 │   ├── monthly_trend.py      # C（含指標卡）
 │   ├── time_patterns.py      # D
-│   ├── spatial_map.py        # E：事故地圖與地點排行
+│   ├── spatial_map.py        # E
 │   └── cause_and_age.py      # F
 ├── docs/
 │   ├── data_dictionary.md
@@ -187,7 +187,7 @@ project/
 │   ├── b_report.md
 │   ├── c_report.md
 │   ├── d_report.md
-│   ├── e_report.md           # E：操作、統計口徑與分析說明
+│   ├── e_report.md
 │   ├── f_report.md
 │   └── e_location_normalization.md
 ├── scripts/
@@ -206,7 +206,6 @@ project/
 └── data/
     ├── raw/                 # 原始資料，不直接提交大型檔案
     ├── samples/             # 固定真實開發樣本
-    ├── reference/           # 地點核對清單
     ├── boundaries/          # 地圖使用的臺灣陸地界線資料
     └── processed/           # 完整清理資料，由 Git 忽略
         ├── accidents.parquet
@@ -225,7 +224,7 @@ project/
 - [下載 2021–2025 五年完整清理資料 ZIP](https://github.com/Cammie0621/Traffic-Accident/releases/download/data-2021-2025-v2/Traffic-Accident-2021-2025-cleaned-data.zip)
 - [版本說明與檔案校驗](https://github.com/Cammie0621/Traffic-Accident/releases/tag/data-2021-2025-v2)
 
-下載上方的完整資料 ZIP，解壓後把包內的 `data/processed` 放入專案，再依下方步驟啟動網站。下載包已完成地點分組，包含 3 處已核對路口，並附 `data/reference/verified_intersections.json` 供查閱。
+下載上方的完整資料 ZIP，解壓後把包內的 `data/processed` 放入專案，再依下方步驟啟動網站。下載包已完成地點分組。使用新版熱點排行前，依 [重跑與追溯](docs/e_location_normalization.md#重跑與追溯) 更新地點分組。
 
 專案內的完整資料結構如下。
 
@@ -252,7 +251,7 @@ Traffic-Accident/
 
 完整清理資料透過 Releases 發布，`data/processed` 仍由 Git 忽略。一般 clone、pull 或 merge 只取得程式與小樣本，組員須另外下載上述資料包。
 
-已持有 v1 且保留原始年度 ZIP 時，可執行 `python scripts/enrich_locations.py` 補上分類與分組欄位；已持有 v2 時，同指令可重套更新後的核對清單，不重讀 CSV。詳見 [重跑與追溯](docs/e_location_normalization.md#重跑與追溯)。
+已持有 v1 且保留原始年度 ZIP 時，可執行 `python scripts\enrich_locations.py --osm data\processed\road-network\taiwan-260101.osm.pbf` 補上分類與分組欄位；已持有 v2 時，同指令可重跑地點分組，不重讀 CSV。詳見 [重跑與追溯](docs/e_location_normalization.md#重跑與追溯)。
 
 ## 本機執行
 
@@ -302,7 +301,7 @@ python -m streamlit run app.py
 若需重跑清理流程，依資料來源下載 110–114 年五份 ZIP 至 `data/raw/`，保留含民國或西元年度的原始檔名，不需先解壓縮。再執行：
 
 ```bash
-python scripts/preprocess.py --years 2021 2022 2023 2024 2025
+python scripts/preprocess.py --years 2021 2022 2023 2024 2025 --osm data/processed/road-network/taiwan-260101.osm.pbf
 ```
 
 更多參數：

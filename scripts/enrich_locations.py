@@ -1,4 +1,4 @@
-"""Add typed hotspot grouping while preserving existing fields."""
+"""Rebuild offline hotspot groups while preserving the source accident tables."""
 from __future__ import annotations
 
 import argparse
@@ -19,11 +19,13 @@ sys.path.insert(0, str(ROOT))
 
 # Support direct invocation from the scripts directory.
 from utils.location_normalization import (  # noqa: E402
-    NEW_COLUMNS,
+    HOTSPOT_COLUMNS,
+    POSITION_COLUMNS,
+    REPLACED_COLUMNS,
     normalize_locations,
     normalization_summary,
-    registry_info,
 )
+from utils.road_network import add_road_arguments, load_road_network  # noqa: E402
 
 
 def recover_position_fields(accidents, participants, metadata, raw_dir):
@@ -139,8 +141,8 @@ def recover_position_fields(accidents, participants, metadata, raw_dir):
 
 
 def _compact_new(frame):
-    for col in NEW_COLUMNS:
-        if col not in frame or pd.api.types.is_bool_dtype(frame[col]):
+    for col in (*POSITION_COLUMNS, *HOTSPOT_COLUMNS):
+        if col not in frame or pd.api.types.is_numeric_dtype(frame[col]):
             continue
         frame[col] = frame[col].astype(
             'category' if frame[col].nunique(dropna=False) < 2000
@@ -176,10 +178,8 @@ def run(args):
     quality = json.loads(
         (data / 'data_quality.json').read_text(encoding='utf-8')
     )
-    base = {
-        'position_type_raw', 'position_subtype_raw', 'position_type_conflict'
-    }
-    if args.refresh_source or not base.issubset(original):
+    recover_position = args.refresh_source or not set(POSITION_COLUMNS).issubset(original)
+    if recover_position:
         parties = pd.read_parquet(
             data / 'participants.parquet',
             columns=['accident_id', 'source_file', 'source_record'],
@@ -191,14 +191,19 @@ def run(args):
         )
         del parties
     else:
-        enriched = original.copy()
-    enriched = normalize_locations(enriched, args.registry_path)
+        enriched = original
+    network, info = load_road_network(args.osm, args.official_roads)
+    enriched = normalize_locations(enriched, network, progress=lambda message: print(message, flush=True))
+    del network
     # The equality check covers all old fields and preserves row order.
-    old_columns = [c for c in original if c not in NEW_COLUMNS]
+    replaced = set(REPLACED_COLUMNS)
+    if recover_position:
+        replaced.update(POSITION_COLUMNS)
+    old_columns = [c for c in original if c not in replaced]
     pd.testing.assert_frame_equal(
         original[old_columns], enriched[old_columns], check_dtype=True
     )
-    info = registry_info(args.registry_path)[1]
+    full_summary = normalization_summary(enriched)
     samples = Path(args.sample_dir)
     sample_path = samples / 'accidents.parquet'
     sample = None
@@ -241,7 +246,6 @@ def run(args):
             (samples / 'metadata.json').read_text(encoding='utf-8')
         )
         sample_metadata.update(
-            pipeline_version='annual-a-v5',
             location_normalization=info,
             location_normalization_summary=normalization_summary(sample),
         )
@@ -252,17 +256,15 @@ def run(args):
             shutil.copy2(data / name, output / name)
     _table(output / 'accidents.parquet', enriched)
     metadata.update(
-        pipeline_version='annual-a-v5',
         location_normalization=info,
-        location_normalization_summary=normalization_summary(enriched),
+        location_normalization_summary=full_summary,
         location_enriched_at_utc=datetime.now(timezone.utc).isoformat(),
         location_enrichment_seconds=round(time.monotonic() - started, 2),
     )
     metadata['output_bytes'] = {
         p.name: p.stat().st_size for p in output.glob('*.parquet')
     }
-    quality['pipeline_version'] = 'annual-a-v5'
-    quality['location_normalization'] = normalization_summary(enriched)
+    quality['location_normalization'] = metadata['location_normalization_summary']
     _json(output / 'metadata.json', metadata)
     _json(output / 'data_quality.json', quality)
     if sample is not None:
@@ -294,7 +296,7 @@ def main():
         '--sample-dir', type=Path, default=ROOT / 'data/samples'
     )
     parser.add_argument('--output-sample-dir', type=Path)
-    parser.add_argument('--registry-path', type=Path)
+    add_road_arguments(parser)
     parser.add_argument('--refresh-source', action='store_true')
     run(parser.parse_args())
 
