@@ -12,7 +12,7 @@ from shapely import intersects_xy, make_valid, prepare, union_all
 from shapely.geometry import shape
 
 from utils.chart_style import ACCIDENT_TYPE_COLORS, PRIMARY_COLOR
-from utils.location_normalization import summarize_hotspots
+from utils.location_normalization import VERSION as HOTSPOT_VERSION, summarize_hotspots
 from utils.data_cache import session_result
 
 
@@ -29,18 +29,6 @@ HOTSPOT_SORT_LABELS = {
     "injuries": "受傷人數",
 }
 HOTSPOT_TOP_N = (10, 20, 50, 100)
-HOTSPOT_KIND_LABELS = {
-    "intersection_confirmed": "已核對路口",
-    "intersection_unverified": "待核對路口",
-    "intersection_unspecified": "路口未指明",
-    "road_segment": "路段",
-    "interchange": "交流道",
-    "highway": "公路里程",
-    "other": "其他",
-    "unknown": "未分類",
-    "type_conflict": "分類待覆核",
-}
-
 TAIWAN_BOUNDARY_PATH = (
     Path(__file__).resolve().parents[1]
     / "data"
@@ -122,6 +110,9 @@ def _render_map(accidents: pd.DataFrame, *, key_prefix: str) -> None:
     if not required_columns.issubset(accidents.columns):
         st.info("目前資料缺少繪製事故地圖所需的欄位。")
         return
+    has_mileage = {"hotspot_label", "hotspot_mileage_label"}.issubset(accidents.columns)
+    if has_mileage:
+        point_columns.extend(("hotspot_label", "hotspot_mileage_label"))
 
     boundary_stat = TAIWAN_BOUNDARY_PATH.stat() if TAIWAN_BOUNDARY_PATH.is_file() else None
     boundary_version = None if boundary_stat is None else (boundary_stat.st_mtime_ns, boundary_stat.st_size)
@@ -196,9 +187,16 @@ def _render_map(accidents: pd.DataFrame, *, key_prefix: str) -> None:
         .fillna("日期時間不明")
     )
     points["tooltip_location"] = (
-        points["location"].astype("string").str.strip()
+        points["location"].astype("string").str.replace(r"前\s*0(?:\.0+)?\s*公尺", "", regex=True).str.strip()
         .replace("", "地點不明").fillna("地點不明")
     )
+    if has_mileage:
+        mileage = points["hotspot_mileage_label"].astype("string").fillna("")
+        label = points["hotspot_label"].astype("string").fillna("")
+        mileage_display = (label + " " + mileage).mask(label.str.contains(r"\d+\s*公里", regex=True), label)
+        points["tooltip_location"] = points["tooltip_location"].mask(
+            mileage.ne("") & label.ne(""), mileage_display,
+        )
     points["tooltip_cause"] = (
         points["main_cause"].astype("string").str.strip()
         .replace("", "未知／未填").fillna("未知／未填")
@@ -322,17 +320,15 @@ def _hotspot_rankings(accidents: pd.DataFrame):
 
 def _render_hotspot_table(accidents: pd.DataFrame, *, key_prefix: str) -> None:
     st.subheader("事故地點排行")
-    st.caption(
-        "與地圖共用時段。只要有地點文字，無法在地圖定位的事故也會納入排行。"
-    )
-
-    if not set(HOTSPOT_COLUMNS).issubset(accidents.columns):
-        st.info("目前資料缺少地點正規化欄位，請使用 A 提供的新版資料。")
+    metadata = accidents.attrs.get("metadata", {})
+    version = metadata.get("location_normalization", {}).get("version")
+    if not set(HOTSPOT_COLUMNS).issubset(accidents.columns) or (metadata and version != HOTSPOT_VERSION):
+        st.info("請依 README 更新資料的地點分組，再查看排行。")
         return
 
-    columns = HOTSPOT_COLUMNS.copy()
-    if "position_type_raw" in accidents:
-        columns.append("position_type_raw")
+    columns = HOTSPOT_COLUMNS + [
+        col for col in ("position_type_raw", "hotspot_review_required") if col in accidents
+    ]
 
     rankings, coverage = session_result(
         f"{key_prefix}_hotspots", (accidents,), tuple(columns),
@@ -341,8 +337,10 @@ def _render_hotspot_table(accidents: pd.DataFrame, *, key_prefix: str) -> None:
     total = coverage["total_cases"]
     with_location = coverage["located_text_cases"]
     missing = coverage["missing_location_cases"]
+    review = coverage["review_cases"]
+    review_text = f"｜待核對 {review:,} 件" if review else ""
     if not with_location:
-        st.info(f"目前 {total:,} 件符合條件的事故中，沒有可供排行的地點。")
+        st.info(f"目前 {total:,} 件符合條件的事故中，沒有可供排行的地點。{review_text}")
         return
 
     sort_column, limit_column = st.columns(2)
@@ -364,18 +362,14 @@ def _render_hotspot_table(accidents: pd.DataFrame, *, key_prefix: str) -> None:
     display_columns = {
         "city": "縣市",
         "hotspot_label": "地點",
-        "hotspot_kind": "熱點類型",
+        **HOTSPOT_SORT_LABELS,
     }
-    if "position_type" in shown:
-        display_columns["position_type"] = "警方位置大類"
-    display_columns.update(HOTSPOT_SORT_LABELS)
 
     display = shown[list(display_columns)].rename(columns=display_columns)
-    display["熱點類型"] = (
-        display["熱點類型"].astype("string").replace(HOTSPOT_KIND_LABELS)
-    )
     st.dataframe(display, hide_index=True, width="stretch")
     st.caption(
         f"符合時段與篩選條件 {total:,} 件｜榜內 {shown_cases:,} 件｜"
-        f"榜外 {with_location - shown_cases:,} 件｜缺少地點 {missing:,} 件"
+        f"榜外 {with_location - shown_cases:,} 件｜缺少地點 {missing:,} 件{review_text}"
     )
+    if version == HOTSPOT_VERSION:
+        st.caption("道路圖資 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)")

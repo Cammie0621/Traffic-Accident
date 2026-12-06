@@ -44,7 +44,7 @@ def make_accidents(rows):
 
 class SpatialMapTests(unittest.TestCase):
     def open_page(self, rows=CASES):
-        accidents = make_accidents(rows)
+        accidents = rows if isinstance(rows, pd.DataFrame) else make_accidents(rows)
         accident_ids = accidents["accident_id"].tolist()
         participants = pd.DataFrame({
             "accident_id": accident_ids + accident_ids[:1],
@@ -74,6 +74,8 @@ class SpatialMapTests(unittest.TestCase):
         self.assertEqual([item.value for item in app.metric], ["5", "3", "2"])
         self.assertEqual(len(self.map_data(app)), 3)
         self.assertEqual(int(app.dataframe[0].value["事故件數"].sum()), 4)
+        self.assertNotIn("警方位置大類", app.dataframe[0].value)
+        self.assertNotIn("熱點類型", app.dataframe[0].value)
         self.assertTrue(any("缺少地點 1 件" in item.value for item in app.caption))
 
         app.slider(key="spatial_hours").set_value((1, 1)).run()
@@ -141,6 +143,24 @@ class SpatialMapTests(unittest.TestCase):
         counts = [cell["accident_count"] for cell in self.map_data(app)]
         self.assertEqual(sorted(counts), [1, 2])
         self.assertEqual(sum(counts), int(app.metric[1].value))
+
+    def test_mileage_shows_in_kilometres_and_metres_on_the_map(self):
+        cases = make_accidents(CASES[:1]).assign(
+            location="臺北市內湖區國道1號 33.4K",
+            hotspot_label="國道 1 號",
+            hotspot_mileage_label="33 公里 400 公尺",
+        )
+        app = self.open_page(cases)
+        self.assertEqual(self.map_data(app)[0]["tooltip_location"], "國道 1 號 33 公里 400 公尺")
+        self.assertEqual(app.dataframe[0].value["地點"].tolist(), ["國道 1 號"])
+
+    def test_legacy_pack_keeps_the_map_and_prompts_for_current_hotspot_groups(self):
+        cases = make_accidents(CASES)
+        cases.attrs["metadata"] = {"location_normalization": {"version": "hotspot-v1"}}
+        app = self.open_page(cases)
+        self.assertEqual(len(self.map_data(app)), 3)
+        self.assertFalse(app.dataframe)
+        self.assertTrue(any("更新資料的地點分組" in item.value for item in app.info))
 
 
 if __name__ == "__main__":

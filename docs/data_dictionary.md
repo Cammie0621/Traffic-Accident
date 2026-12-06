@@ -28,14 +28,15 @@
 | `location_raw` | `string` | 原始地點文字；供追溯。 |
 | `position_type_raw` | `category` | 警方「事故位置大類別名稱」原值，如交叉路口、路段、交流道、其他；取來源順位 1，不由斜線或座標推測。 |
 | `position_subtype_raw` | `category` | 警方「事故位置子類別名稱」原值。 |
-| `position_type_conflict` | `bool` | 同案任一當事者的上述大類或子類不一致；保留原案並停用進階合併。 |
-| `location_district` | `string`／`category` | 可從完整地點明確讀取的行政區；未能明確取得為空字串，不推補另一側區名。 |
-| `hotspot_kind` | `category` | 分組類型：`intersection_confirmed`、`intersection_unverified`、`intersection_unspecified`、`road_segment`、`interchange`、`highway`、`other`、`unknown`、`type_conflict` 或 `missing`。 |
-| `hotspot_key` | `string` | `hotspot-v1:` 加分組內容的 SHA256；含縣市、位置類型及足以保留位置差異的內容。缺地點為空字串。只供摘要分組，不能取代 `accident_id`。 |
-| `hotspot_label` | `string` | 熱點表格顯示文字；正規化只改此顯示與分組鍵，既有 `location`、`location_raw` 均保留。 |
-| `hotspot_rule` | `category` | 實際採用的規則代碼，見[進階正規化交接](e_location_normalization.md)。 |
-| `hotspot_review_required` | `bool` | 命中未核對路口、路口未指明、分類衝突等待覆核規則；不代表整案應被刪除，也不代表 False 已通過座標驗證。 |
-| `hotspot_evidence_id` | `category` | 已確認實際交會路口的證據清單 ID；其餘為空字串。清單與 SHA256 由版本及 metadata 追溯。 |
+| `position_type_conflict` | `bool` | 同案當事者的警方位置大類或子類有差異時標記。 |
+| `hotspot_kind` | `category` | 路段 `road_segment`、路口 `junction`、只辨識到單一道路的路口 `intersection_unspecified`、`interchange`、`highway`、`other` 或 `missing`。 |
+| `hotspot_key` | `string` | 道路、路口或國道分組鍵。一般路段使用原始行政區及完整路名區分同名道路。待核對或缺地點時為空字串。每案計數使用 `accident_id`。 |
+| `hotspot_label` | `string` | 排行顯示的路名、路口或路線。`location`、`location_raw` 保留供回查。 |
+| `hotspot_rule` | `category` | 本案使用的分組依據或待核對原因。 |
+| `hotspot_review_required` | `bool` | 依目前規則仍無法分組時標記，本案仍計入符合篩選條件的事故總數。 |
+| `hotspot_review_reason` | `category` | 待核對原因，例如 `invalid_coordinate`。已分組時為空字串。 |
+| `hotspot_mileage_label` | `string` | 可解析的逐案里程，顯示為公里及公尺。 |
+| `hotspot_match_distance_metres` | `float64` | 有距離資訊時記錄候選道路或路口與座標的公尺差距。依原文分組可能沒有距離。 |
 | `longitude` | `float64` | 解析後經度；不因無效座標刪除整案。 |
 | `latitude` | `float64` | 解析後緯度。 |
 | `coordinate_valid` | `bool` | 經度 118–124、緯度 20–27 的粗略臺灣範圍檢查；True 僅表示通過此範圍檢查，不保證座標與地址相符。 |
@@ -56,19 +57,9 @@
 
 ## E 熱點表格的地點分組規則
 
-完整資料與開發樣本已包含進階正規化欄位。E 以 `city`＋`hotspot_key` 分組，顯示 `hotspot_label` 與 `hotspot_kind`。輸入包含 `position_type_raw` 時，摘要會回傳 `position_type`，可顯示為「警方位置大類」。事故及傷亡依 `accident_id` 每案計一次。使用方式、規則代碼和真實範例見[進階正規化交接](e_location_normalization.md)。舊 `city`＋`location` 口徑仍可作為原始文字對照，不能稱為已完成進階分組。
+排行在年度、縣市、事故類別及時段篩選後使用 `hotspot_key`，以 `accident_id` 每案計一次。一般道路與路口按縣市分組，國道同一路線跨所選縣市統計。表格顯示縣市、地點、事故件數與傷亡人數。地圖的繪圖範圍另行計算。詳見 [地點分組](e_location_normalization.md)。
 
-規則為「先保留地點類型，再合併能確認是同一處的寫法」。警方分類為交叉路口、兩側完整道路均有相同縣市和行政區，且道路組合在有來源依據的核對清單內，才合併反序路口。段、巷、弄保留；未核對、缺行政區或無法明確解析者保留原文字順序，不因含斜線而推定為路口。
-
-同一路名重複可在顯示時寫一次；若警方分類為交叉路口則標為「路口未指明」，與已確認路口分開。路段、門牌、前／對面／距離保留；國道或臺線明確的單一里程寫法可統一，方向、主線、匝道及出入口仍分開。
-
-地圖與表格先套用相同的年度、縣市、事故類別及適用時段、車種等非座標條件。有地點文字但無法在地圖定位的案件照常納入文字排行；不可先套座標篩選再計算文字表格，也不可對當事者連接後重複的全案傷亡加總。
-
-缺地點文字另計件數，不進 Top N。Top N 只限制顯示，榜外與缺地點案件仍保留於適用事故總數。`summarize_hotspots` 同時提供總件數、有地點件數、缺地點件數、顯示件數與榜外件數，並在事故 ID 重複時停止。
-
-完整資料已使用收錄 3 處已核對路口的清單完成分組。未核對的路口保留原文字順序，並標示待覆核。畫面應說明「依警方位置類型及保守地點規則彙整，僅有核對依據的反序路口合併；包含有地點但未能在地圖定位的事故」。
-
-原始事故、當事者、案件 ID、傷亡與座標不因本分組刪除或更改。`coordinate_valid` 仍只做粗範圍檢查，不保證座標與地址相符；座標品質的空間驗證須另行處理。
+`summarize_hotspots` 回傳符合篩選、已分組、顯示名次、榜外、待核對及缺地點件數。待核對案件保留於事故表，以 `hotspot_review_reason` 回查。
 
 ## 當事者紀錄表
 

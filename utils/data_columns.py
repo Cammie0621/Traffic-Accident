@@ -20,7 +20,7 @@ COLUMN_PROFILES = {
         FILTER_COLUMNS + (
             "hour", "coordinate_valid", "latitude", "longitude", "deaths", "injuries",
             "date", "datetime", "location", "main_cause", "hotspot_key", "hotspot_label",
-            "hotspot_kind", "position_type_raw",
+            "hotspot_kind", "position_type_raw", "hotspot_review_required", "hotspot_mileage_label",
         ), (),
     ),
     "participants": (

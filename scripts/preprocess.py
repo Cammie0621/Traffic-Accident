@@ -18,7 +18,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from utils.cleaning import AGE_REASONS, RAW_COLUMNS, SIX_CITIES, build_tables, regions
-from utils.location_normalization import registry_info, normalization_summary
+from utils.location_normalization import normalize_locations, normalization_summary
+from utils.road_network import add_road_arguments, load_road_network
 
 SOURCE_PAGES = {2021:158865, 2022:161199, 2023:167905, 2024:172969, 2025:177136}
 VERSION = "annual-a-v5"
@@ -129,6 +130,7 @@ def run(args):
         raise ValueError("No six-city records in the requested source files")
     accidents = pd.concat(accidents_parts, ignore_index=True)
     participants = pd.concat(participant_parts, ignore_index=True)
+    del accidents_parts, participant_parts
     if not accidents["accident_id"].is_unique or not participants["participant_id"].is_unique:
         raise ValueError("Duplicate IDs across source files")
     if not participants["accident_id"].isin(accidents["accident_id"]).all():
@@ -138,10 +140,12 @@ def run(args):
     if len(accidents) != sum(a["source_rank_one"] for a in audits):
         raise ValueError("Case/source ordinal reconciliation failed")
     metadata = {"pipeline_version":VERSION, "generated_at_utc":datetime.now(timezone.utc).isoformat(), "is_sample":False, "years":sorted(set(args.years)), "cities":SIX_CITIES, "accident_count":len(accidents), "participant_records":len(participants), "person_records":int(participants["is_person"].sum()), "non_person_records":int((~participants["is_person"]).sum()), "valid_age_records":int(participants["age_valid"].sum()), "deaths":int(accidents["deaths"].sum()), "injuries":int(accidents["injuries"].sum()), "date_start":str(accidents["date"].min().date()), "date_end":str(accidents["date"].max().date()), "coverage":coverage, "sources":manifests, "case_id_method":"derived composite key; a unique ordinal-1 key is independent of row order, repeated keys use validated source resets; not official case ID", "age_rule":"identified person, integer 0..120; raw retained; zero and age>=100 flagged for review; unidentified hit-and-run excluded from age analysis"}
-    metadata["location_normalization"] = registry_info()[1]
+    network, metadata["location_normalization"] = load_road_network(args.osm, args.official_roads)
+    accidents = normalize_locations(accidents, network, progress=lambda message: print(message, flush=True))
+    del network
     metadata["location_normalization_summary"] = normalization_summary(accidents)
     quality = {"pipeline_version":VERSION, "source_totals":dict(totals), "age_reason_counts":{str(k):int(v) for k,v in participants["age_invalid_reason"].value_counts().items()}, "age_reason_labels":AGE_REASONS, "age_review_records":int(participants["age_review_required"].sum()), "same_key_split_groups":sum(a["same_key_split_groups"] for a in audits), "ordinal_repeated_rows":int(participants["ordinal_repeated"].sum()), "invalid_coordinate_cases":int((~accidents["coordinate_valid"]).sum()), "invalid_date_cases":int((~accidents["date_valid"]).sum()), "invalid_time_cases":int((~accidents["time_valid"]).sum()), "per_source":audits, "checks":{"unique_accident_id":True,"unique_participant_id":True,"all_participants_linked":True,"source_records_reconciled":True,"case_boundaries_shared_fields_consistent":True,"casualties_counted_once_per_case":True}}
-    quality["location_normalization"] = normalization_summary(accidents)
+    quality["location_normalization"] = metadata["location_normalization_summary"]
     accidents = compact(accidents)
     participants = compact(participants)
     write_tables(args.output_dir, accidents, participants, metadata, quality)
@@ -165,6 +169,7 @@ def main():
     parser.add_argument("--sample-dir", type=Path, default=ROOT/"data"/"samples")
     parser.add_argument("--chunk-size", type=int, default=25000)
     parser.add_argument("--sample-per-group", type=int, default=30)
+    add_road_arguments(parser)
     args=parser.parse_args()
     if args.chunk_size < 1 or args.sample_per_group < 1:
         parser.error("chunk sizes and sample counts must be positive")

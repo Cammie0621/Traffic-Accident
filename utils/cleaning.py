@@ -7,7 +7,6 @@ import json
 from collections import Counter
 
 import pandas as pd
-from utils.location_normalization import normalize_locations
 
 # 建立辨識縣市的正規表示式
 SIX_CITIES = ["臺北市", "新北市", "桃園市", "臺中市", "臺南市", "高雄市"]
@@ -244,7 +243,7 @@ def build_tables(source: pd.DataFrame, source_file: str, expected_year: int):
     sequence = frame.groupby("accident_id", sort=False).cumcount() + 1
     frame["participant_id"] = frame["accident_id"] + "-p" + sequence.astype(str)
 
-    # 警方位置分類獨立於既有案件識別；衝突者保留案件並停用進階合併。
+    # 警方位置分類獨立於案件識別，另保留同案分類不一致的旗標。
     frame["position_type_raw"] = frame["事故位置大類別名稱"]
     frame["position_subtype_raw"] = frame["事故位置子類別名稱"]
     position_conflicts = frame.groupby("accident_id", sort=False)[["position_type_raw", "position_subtype_raw"]].nunique(dropna=False).gt(1).any(axis=1)
@@ -263,7 +262,6 @@ def build_tables(source: pd.DataFrame, source_file: str, expected_year: int):
     ]
     accident_columns += ["position_type_raw", "position_subtype_raw", "position_type_conflict"]
     accidents = frame.loc[rank.eq(1), accident_columns].copy()
-    accidents = normalize_locations(accidents)
 
     # size 計算每案來源紀錄數；布林 is_person 加總則是人的紀錄數。
     # map 依事故 ID 將各案統計對回事故表，包含非人紀錄的總數另行保留。

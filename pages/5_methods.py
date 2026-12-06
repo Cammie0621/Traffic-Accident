@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 from utils.data_loader import load_data
+from utils.location_normalization import VERSION as HOTSPOT_VERSION
 
 # v2 Release 的城市／年度事故件數，與 docs/data_quality.md 核對。
 # 固定報告快照，不由本機開發樣本或其他頁面的篩選結果推估。
@@ -27,7 +28,7 @@ a, b, c = st.columns(3)
 a.metric("五年事故件數", "1,309,477 件")
 b.metric("來源當事者紀錄", "2,953,984 筆")
 c.metric("有效年齡當事者", "2,799,962 人次")
-st.caption("正式資料快照：data-2021-2025-v2；60 個月份、1,826 個日曆日。事故與當事者是不同統計單位；同一人可能出現在不同事故紀錄中。")
+st.caption(f"事故資料沿用 data-2021-2025-v2，共 60 個月份與 1,826 個日曆日。地點排行採原始資料優先的分組版 {HOTSPOT_VERSION}。")
 
 st.subheader("城市比較：件數規模與年度變化")
 city = pd.DataFrame(CITY_RESULTS, columns=["城市", "2021", "2022", "2023", "2024", "2025"])
@@ -99,25 +100,15 @@ st.subheader("事故地點排行")
 
 col1, col2 = st.columns(2)
 
-col1.metric("Top 20 地點事故件數", "6,307 件")
-col2.metric("最高排名地點事故件數", "538 件")
+col1.metric("Top 20 地點事故件數", "26,716 件")
+col2.metric("最高排名地點事故件數", "6,977 件")
 
 st.markdown("""
-在五年、六都及 A1／A2 全選的條件下，
-依事故件數排序，前 20 組地點合計涵蓋 6,307 件事故。
-
-排名第一的地點為臺北市內湖區民權東路六段，
-共計 538 件事故。
-
-由於該地點屬於「路口未指明」類型，
-因此應以道路層級解讀，不宜視為特定交叉路口。
+全選五年、六都及 A1／A2，以事故件數排序。
+首位是國道 1 號，件數為整條路線在六都範圍內的合計。
 """)
 
-st.caption(
-    "地點排行採用進階地點正規化欄位，"
-    "依城市及 hotspot_key 彙整；"
-    "有地點文字但無法在地圖定位的事故亦可納入排行。"
-)
+st.caption("共 1,309,477 件完成地點分組，待核對 0 件。")
 
 st.markdown(
     "[查看 E 的完整空間分析報告]"
@@ -134,7 +125,7 @@ st.markdown("""
 1. **分清楚兩個資料層級。** 事故表每案一列，用於件數、傷亡、時間、肇因與地圖；當事者表用於車種及年齡分析。同案全案傷亡只加總一次。
 2. **案件 ID 為推定識別。** 以日期、時間、地點、座標、警局與事故類別建立候選鍵，再核對當事者順位及共同欄位；它不是官方案件編號。
 3. **車種多選採聯集。** 先找出符合車種的當事者，再取得不重複事故 ID；同案涉及多種車種仍只計一案。年齡圖只保留所選車種的有效年齡當事者。
-4. **保留欄位異常的影響範圍。** 無效座標只影響地圖，無效年齡只影響年齡分析。0 歲不自動視為缺值；0 歲及 100 歲以上的有效原值另標待覆核。
+4. **保留欄位異常的影響範圍。** 無效座標會影響地圖定位及路網配對，案件仍保留在事故總數。無效年齡另在年齡分析處理，0 歲及 100 歲以上的有效原值標為待覆核。
 5. **時間比較交代分母。** 月別每日平均使用資料涵蓋日曆；平日／週末依星期劃分，未納入國定假日與補班日。時間熱力圖目前呈現總件數。
 """)
 
@@ -160,7 +151,7 @@ with st.expander("本機載入狀態與結果追溯"):
 - [資料品質與年度／城市件數](https://github.com/Cammie0621/Traffic-Accident/blob/f5a383928773219c547e51d296ca45f753032fc9/docs/data_quality.md)
 - [C：月份與年度觀察](https://github.com/Cammie0621/Traffic-Accident/blob/f5a383928773219c547e51d296ca45f753032fc9/docs/c_report.md)
 - [F：肇因與箱型圖](https://github.com/Cammie0621/Traffic-Accident/blob/f5a383928773219c547e51d296ca45f753032fc9/docs/f_report.md)
-- [E：空間分析版本](https://github.com/Cammie0621/Traffic-Accident/blob/dac7a7a49e64ff8c010289f57fd11e63ba75e574/docs/e_report.md)
+- [E：空間分析報告](https://github.com/Cammie0621/Traffic-Accident/blob/main/docs/e_report.md)
 
 B 的詳細操作、城市比較與 Trace Code 說明見專案內的 `docs/b_report.md`。
 """)
